@@ -18,8 +18,8 @@ async def answer_query(
     service: Annotated[GenerateAnswer, Depends(get_generation_service)]
 ) -> Answer:
     
-    answer = await service.generate_answer(query.question)
-    return Answer(ans=answer)
+    result = await service.generate_answer(query.question)
+    return Answer(ans=result.answer)
 
     
     
