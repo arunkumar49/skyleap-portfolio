@@ -5,6 +5,7 @@ from pinecone import (
     DenseVectorQuery,
     Index,
     Pinecone,
+    RankedDocument,
     SearchDocumentsResponse,
     TextQuery,
 )
@@ -76,3 +77,29 @@ def search_text(query: str, namespace: str, top_k: int) -> SearchDocumentsRespon
         )
     except PineconeException as e:
         raise Exception(f"Failed to run full-text search in pinecone database {e}")
+
+
+
+def rerank(query: str, candidates: Sequence[Mapping[str, Any]], top_n: int = 3) -> list[RankedDocument]:
+    """Score candidates against the query with Pinecone's hosted reranker, best first.
+
+    Each candidate is a mapping with an ``id`` and a ``chunk_text`` key. Each result's
+    ``index`` is the candidate's position in ``candidates``.
+    """
+    if not candidates:
+        return []
+
+    try:
+        result = pc.inference.rerank(
+            model=config.reranker,
+            query=query,
+            documents=candidates,
+            rank_fields=["chunk_text"],
+            top_n=top_n,
+            return_documents=True,
+            parameters={"truncate": "END"},
+        )
+    except PineconeException as e:
+        raise Exception(f"Failed to rerank documents in pinecone {e}")
+
+    return result.data

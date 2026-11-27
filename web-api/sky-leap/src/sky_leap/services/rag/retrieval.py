@@ -4,6 +4,7 @@ from typing import Any
 
 from sky_leap.core.config import get_settings
 from sky_leap.infrastructure.vector_store.pc_vector_store import (
+    rerank,
     search_dense,
     search_text,
 )
@@ -50,14 +51,22 @@ def retrieve(query: str, top_n: int = 3) -> list[RetrievedChunk]:
     keyword = search_text(query, namespace=namespace, top_k=candidates)
 
     fused = reciprocal_rank_fusion([dense.matches, keyword.matches], k=config.rrf_k)
+    pool = [doc for doc, _ in fused]
+
+    ranked = rerank(
+        query,
+        [{"id": doc.id, "chunk_text": doc.get("chunk_text") or ""} for doc in pool],
+        top_n=top_n,
+    )
 
     return [
         RetrievedChunk(
-            id=doc.id,
-            chunk_text=doc.get("chunk_text") or "",
-            section_path=doc.get("section_path"),
-            doc_id=doc.get("doc_id"),
-            score=score,
+            id=pool[result.index].id,
+            chunk_text=pool[result.index].get("chunk_text") or "",
+            section_path=pool[result.index].get("section_path"),
+            doc_id=pool[result.index].get("doc_id"),
+            score=result.score,
         )
-        for doc, score in fused[:top_n]
+        for result in ranked
     ]
+

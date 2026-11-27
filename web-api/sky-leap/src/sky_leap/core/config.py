@@ -19,6 +19,8 @@ class Settings:
     pinecone_namespace: str
     embed_model_id: str
     chunk_name: str
+    reranker: str
+    judge_model_id: str = "qwen.qwen3-vl-235b-a22b"
     aws_region: str = "ap-south-1"
     embed_dimensions: int = 1024
     chunk_num: int = 10
@@ -59,10 +61,12 @@ def get_settings() -> Settings:
         aws_region=_env("AWS_REGION", "ap-south-1"),
         embed_model_id=_env("EMBED_MODEL_ID", "amazon.titan-embed-text-v2:0"),
         bedrock_llm_model_id=_env("LLM_MODEL_ID", "amazon.nova-pro-v1:0"),
+        judge_model_id=_env("JUDGE_MODEL_ID", "qwen.qwen3-vl-235b-a22b"),
         embed_dimensions=dimensions,
         chunk_name=_env("CHUNK_NAME", ""),
         chunk_num=int(_env("CHUNK_NUM", "10")),
         aws_s3_bucket=_env("AWS_S3_BUCKET", ""),
         retrieval_candidates=int(_env("RETRIEVAL_CANDIDATES", "20")),
         rrf_k=int(_env("RRF_K", "60")),
+        reranker=(_env("RERANKER", ""))
     )
