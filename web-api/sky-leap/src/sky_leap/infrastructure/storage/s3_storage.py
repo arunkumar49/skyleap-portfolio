@@ -3,7 +3,7 @@ from boto3.exceptions import S3UploadFailedError
 from botocore.exceptions import BotoCoreError, ClientError
 from botocore.client import BaseClient
 from sky_leap.core.exceptions import StorageError
-from sky_leap.domain.interfaces.infrastructure.storage.storage_interface import StorageInterface
+from sky_leap.domain.interfaces.infrastructure.storage_interface import StorageInterface
 
 class S3Storage(StorageInterface):
     def __init__(self, s3_client: BaseClient, bucket: str):

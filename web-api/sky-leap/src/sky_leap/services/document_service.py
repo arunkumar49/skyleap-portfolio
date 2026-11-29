@@ -1,7 +1,7 @@
 from pathlib import PurePosixPath
 from typing import BinaryIO
 from sky_leap.core.exceptions import UnsupportedFileTypeError
-from sky_leap.domain.interfaces.infrastructure.storage.storage_interface import StorageInterface
+from sky_leap.domain.interfaces.infrastructure.storage_interface import StorageInterface
 
 
 class DocumentService:

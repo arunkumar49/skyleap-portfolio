@@ -1,0 +1,123 @@
+from dataclasses import dataclass
+
+from sky_leap.domain.exceptions import InvalidEmailError, InvalidProfileError
+
+
+def _clean(value: str) -> str:
+    """Collapse runs of whitespace and trim the ends."""
+    return " ".join(value.split())
+
+
+def _require_text(value: str, field: str, max_length: int) -> str:
+    cleaned = _clean(value)
+    if not cleaned or len(cleaned) > max_length:
+        raise InvalidProfileError(field, value)
+    return cleaned
+
+
+# --- Value objects --------------------------------------------------------------
+# Immutable, equal by value, and valid once constructed. Lists are stored as
+# tuples so a value object cannot be mutated after validation.
+# frozen=True blocks normal assignment, so normalising uses object.__setattr__.
+
+
+@dataclass(frozen=True)
+class Email:
+    """Shape check only (one '@', a dot in the domain). Real proof is a verification mail."""
+
+    value: str
+
+    def __post_init__(self):
+        cleaned = self.value.strip().lower()
+        local, at, domain = cleaned.partition("@")
+        if not at or not local or "@" in domain or "." not in domain or " " in cleaned:
+            raise InvalidEmailError(self.value)
+        object.__setattr__(self, "value", cleaned)
+
+
+@dataclass(frozen=True)
+class Education:
+    college: str
+    course: str
+    stream: str
+
+    def __post_init__(self):
+        for field in ("college", "course", "stream"):
+            object.__setattr__(self, field, _require_text(getattr(self, field), field, 120))
+
+
+@dataclass(frozen=True)
+class Experience:
+    period: str
+    summary: str
+
+    def __post_init__(self):
+        object.__setattr__(self, "period", _require_text(self.period, "period", 50))
+        object.__setattr__(self, "summary", _require_text(self.summary, "summary", 300))
+
+
+@dataclass(frozen=True)
+class SkillCategory:
+    category: str
+    skills: tuple[str, ...]
+
+    def __post_init__(self):
+        object.__setattr__(self, "category", _require_text(self.category, "category", 60))
+        cleaned = [_require_text(s, "skill", 60) for s in self.skills]
+        if not cleaned:
+            raise InvalidProfileError("skills", self.category)
+        # Case-insensitive de-duplication, keeping the first spelling and the order.
+        unique: dict[str, str] = {}
+        for skill in cleaned:
+            unique.setdefault(skill.lower(), skill)
+        object.__setattr__(self, "skills", tuple(unique.values()))
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Everything a visitor reads about the owner.
+
+    Flat on purpose: the storage nesting (personal_details.*) is a persistence
+    detail that the repository maps away.
+    """
+
+    headline: str
+    bio: str
+    role: str
+    company: str
+    open_to: str
+    education: Education
+    experience: Experience
+    languages: tuple[str, ...]
+    skills: tuple[SkillCategory, ...]
+
+    def __post_init__(self):
+        object.__setattr__(self, "headline", _require_text(self.headline, "headline", 500))
+        object.__setattr__(self, "bio", _require_text(self.bio, "bio", 2000))
+        object.__setattr__(self, "role", _require_text(self.role, "role", 100))
+        object.__setattr__(self, "company", _require_text(self.company, "company", 100))
+        object.__setattr__(self, "open_to", _require_text(self.open_to, "open_to", 300))
+        object.__setattr__(
+            self, "languages", tuple(_require_text(lang, "language", 40) for lang in self.languages)
+        )
+        object.__setattr__(self, "skills", tuple(self.skills))
+
+
+# --- Entity ---------------------------------------------------------------------
+
+
+@dataclass(frozen=True, eq=False)
+class Owner:
+    """Entity and aggregate root: identified by owner_id, not by its attributes."""
+
+    owner_id: str
+    first_name: str
+    last_name: str
+    email: Email
+    profile: Profile
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Owner) and other.owner_id == self.owner_id
+
+    def __hash__(self) -> int:
+        return hash(self.owner_id)
