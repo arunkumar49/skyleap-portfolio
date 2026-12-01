@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from uuid import UUID
 
 from sky_leap.domain.exceptions import InvalidEmailError, InvalidProfileError
 
@@ -110,7 +111,7 @@ class Profile:
 class Owner:
     """Entity and aggregate root: identified by owner_id, not by its attributes."""
 
-    owner_id: str
+    owner_id: UUID
     first_name: str
     last_name: str
     email: Email

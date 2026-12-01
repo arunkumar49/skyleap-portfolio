@@ -1,3 +1,6 @@
+from uuid import UUID
+
+
 class DomainError(Exception):
     """Base class for business-rule violations raised by the domain layer."""
 
@@ -23,7 +26,7 @@ class InvalidProfileError(DomainError):
 
 class OwnerNotFoundError(DomainError):
 
-    def __init__(self, owner_id: str):
+    def __init__(self, owner_id: UUID):
         self.owner_id = owner_id
 
     def __str__(self):

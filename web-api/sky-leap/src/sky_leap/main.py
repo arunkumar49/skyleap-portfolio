@@ -1,5 +1,5 @@
 from typing import Any
-from sky_leap.api.v1.endpoints import documents
+from sky_leap.api.v1.endpoints import documents, chat, owner
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sky_leap.core.exceptions import StorageError
@@ -9,6 +9,7 @@ app = FastAPI()
 
 app.include_router(documents.router)
 app.include_router(chat.router)
+app.include_router(owner.router)
 
 @app.exception_handler(StorageError)
 async def storage_error_handler(request: Request, exc: StorageError) -> JSONResponse:
