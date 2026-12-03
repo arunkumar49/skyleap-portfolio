@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
 from sky_leap.domain.exceptions import InvalidEmailError, InvalidProfileError
@@ -57,6 +58,35 @@ class Experience:
         object.__setattr__(self, "summary", _require_text(self.summary, "summary", 300))
 
 
+def _require_month(value: str, field: str) -> None:
+    try:
+        if len(value) != 7 or value[4] != "-":
+            raise ValueError
+        parsed = date.fromisoformat(value + "-01")
+        if parsed.isoformat()[:7] != value:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise InvalidProfileError(field, value) from None
+
+
+@dataclass(frozen=True)
+class ExperienceEntry:
+    start_date: str
+    end_date: str | None
+    job_title: str
+    company: str
+    description: str
+
+    def __post_init__(self):
+        _require_month(self.start_date, "start_date")
+        if self.end_date is not None:
+            _require_month(self.end_date, "end_date")
+            if self.end_date < self.start_date:
+                raise InvalidProfileError("end_date", self.end_date)
+        for field, limit in (("job_title", 100), ("company", 100), ("description", 2000)):
+            object.__setattr__(self, field, _require_text(getattr(self, field), field, limit))
+
+
 @dataclass(frozen=True)
 class SkillCategory:
     category: str
@@ -91,6 +121,7 @@ class Profile:
     experience: Experience
     languages: tuple[str, ...]
     skills: tuple[SkillCategory, ...]
+    experience_history: tuple[ExperienceEntry, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "headline", _require_text(self.headline, "headline", 500))
@@ -102,6 +133,7 @@ class Profile:
             self, "languages", tuple(_require_text(lang, "language", 40) for lang in self.languages)
         )
         object.__setattr__(self, "skills", tuple(self.skills))
+        object.__setattr__(self, "experience_history", tuple(self.experience_history))
 
 
 # --- Entity ---------------------------------------------------------------------

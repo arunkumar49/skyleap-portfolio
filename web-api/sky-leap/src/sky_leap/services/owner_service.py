@@ -25,4 +25,11 @@ class OwnerService():
             raise e
         
         return owner
-         
+
+    async def insert(self, owner: Owner) -> Owner:
+        await self.repo.insert(owner)
+        return owner
+
+    async def update_by_id(self, owner: Owner, *, history_supplied: bool = True) -> Owner:
+        await self.repo.update_by_id(owner, history_supplied=history_supplied)
+        return await self.get_owner_details(owner.owner_id)

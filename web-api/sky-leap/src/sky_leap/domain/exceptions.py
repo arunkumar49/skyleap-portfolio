@@ -31,3 +31,12 @@ class OwnerNotFoundError(DomainError):
 
     def __str__(self):
         return f"Owner not found: {self.owner_id}"
+
+
+class OwnerAlreadyExistsError(DomainError):
+
+    def __init__(self, owner_id: UUID):
+        self.owner_id = owner_id
+
+    def __str__(self):
+        return f"Owner already exists: {self.owner_id}"

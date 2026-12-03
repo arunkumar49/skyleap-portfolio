@@ -1,15 +1,166 @@
 from uuid import UUID
+
+from boto3.dynamodb.conditions import Attr
 from boto3.resources.base import ServiceResource
-from sky_leap.domain.interfaces.infrastructure.owner_repository_interface import OwnerRepositoryInterface
-from sky_leap.domain.models.owner import Owner
+from botocore.exceptions import ClientError
+
+from sky_leap.domain.exceptions import OwnerAlreadyExistsError, OwnerNotFoundError
+from sky_leap.domain.interfaces.infrastructure.owner_repository_interface import (
+    OwnerRepositoryInterface,
+)
+from sky_leap.domain.models.owner import (
+    Education,
+    Email,
+    Experience,
+    ExperienceEntry,
+    Owner,
+    Profile,
+    SkillCategory,
+)
+
+
+def _to_owner(item: dict) -> Owner:
+    """Map a stored DynamoDB item to the Owner aggregate."""
+    profile = item["profile"]
+    return Owner(
+        owner_id=UUID(item["id"]),
+        first_name=item["first_name"],
+        last_name=item["last_name"],
+        email=Email(item["email"]),
+        profile=Profile(
+            headline=profile["headline"],
+            bio=profile["bio"],
+            role=profile["role"],
+            company=profile["company"],
+            open_to=profile["open_to"],
+            education=Education(**profile["education"]),
+            experience=Experience(**profile["experience"]),
+            experience_history=tuple(
+                ExperienceEntry(**entry) for entry in profile.get("experience_history", [])
+            ),
+            languages=tuple(profile["languages"]),
+            skills=tuple(
+                SkillCategory(category=s["category"], skills=tuple(s["skills"]))
+                for s in profile["skills"]
+            ),
+        ),
+    )
+
+
+def _to_item(owner: Owner) -> dict:
+    """Map the Owner aggregate to the stored DynamoDB item."""
+    profile = owner.profile
+    return {
+        "id": str(owner.owner_id),
+        "first_name": owner.first_name,
+        "last_name": owner.last_name,
+        "email": owner.email.value,
+        "profile": {
+            "headline": profile.headline,
+            "bio": profile.bio,
+            "role": profile.role,
+            "company": profile.company,
+            "open_to": profile.open_to,
+            "education": {
+                "college": profile.education.college,
+                "course": profile.education.course,
+                "stream": profile.education.stream,
+            },
+            "experience": {
+                "period": profile.experience.period,
+                "summary": profile.experience.summary,
+            },
+            "languages": list(profile.languages),
+            "experience_history": [
+                {
+                    "start_date": entry.start_date,
+                    "end_date": entry.end_date,
+                    "job_title": entry.job_title,
+                    "company": entry.company,
+                    "description": entry.description,
+                }
+                for entry in profile.experience_history
+            ],
+            "skills": [
+                {"category": skill.category, "skills": list(skill.skills)}
+                for skill in profile.skills
+            ],
+        },
+    }
+
 
 class DynamoDb(OwnerRepositoryInterface):
-    
+
     def __init__(self, resource: ServiceResource) -> None:
         self.db = resource
-    
+
     async def get_by_id(self, owner_id: UUID) -> Owner | None:
-        return None
+        table = self.db.Table("skyleap-portfolio") # type: ignore
+
+        try:
+            response = table.get_item(
+                Key={
+                    "id": str(owner_id)
+                },
+                ConsistentRead=True,
+            )
+        except ClientError as err:
+            raise err
+
+        item = response.get("Item")
+        if item is None:
+            return None
+        return _to_owner(item)
+
     
     async def get_by_email(self, email: str) -> Owner | None:
         return await super().get_by_email(email)
+
+    async def insert(self, owner: Owner) -> None:
+        table = self.db.Table("skyleap-portfolio")  # type: ignore
+        try:
+            table.put_item(
+                Item=_to_item(owner),
+                ConditionExpression=Attr("id").not_exists(),
+            )
+        except table.meta.client.exceptions.ConditionalCheckFailedException as exc:
+            raise OwnerAlreadyExistsError(owner.owner_id) from exc
+
+    async def update_by_id(self, owner: Owner, *, history_supplied: bool = True) -> None:
+        table = self.db.Table("skyleap-portfolio")  # type: ignore
+        item = _to_item(owner)
+        names = {
+            "#first_name": "first_name",
+            "#last_name": "last_name",
+            "#email": "email",
+            "#profile": "profile",
+        }
+        values = {
+            ":first_name": item["first_name"],
+            ":last_name": item["last_name"],
+            ":email": item["email"],
+        }
+        assignments = [
+            "#first_name = :first_name",
+            "#last_name = :last_name",
+            "#email = :email",
+        ]
+        for field, value in item["profile"].items():
+            if field == "experience_history" and not history_supplied:
+                continue
+            field_alias = f"#profile_{field}"
+            value_alias = f":profile_{field}"
+            names[field_alias] = field
+            values[value_alias] = value
+            assignments.append(f"#profile.{field_alias} = {value_alias}")
+
+        try:
+            table.update_item(
+                Key={"id": item["id"]},
+                ConditionExpression=Attr("id").exists(),
+                UpdateExpression="SET " + ", ".join(assignments),
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues=values,
+            )
+        except table.meta.client.exceptions.ConditionalCheckFailedException as exc:
+            raise OwnerNotFoundError(owner.owner_id) from exc

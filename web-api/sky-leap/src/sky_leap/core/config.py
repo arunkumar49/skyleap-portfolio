@@ -6,7 +6,7 @@ dimensions, index and namespace.
 """
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,6 +16,7 @@ class Settings(BaseSettings):
 
     aws_s3_bucket: str = ""
     aws_region: str = "ap-south-1"
+    owner_admin_token: SecretStr | None = None
     bedrock_llm_model_id: str = Field(
         default="amazon.nova-pro-v1:0", validation_alias="LLM_MODEL_ID"
     )

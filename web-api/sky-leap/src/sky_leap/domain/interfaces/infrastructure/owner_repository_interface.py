@@ -13,3 +13,11 @@ class OwnerRepositoryInterface(ABC):
     @abstractmethod
     async def get_by_email(self, email: str) -> Owner | None:
         """Return the Owner with this email, or None when it does not exist."""
+
+    @abstractmethod
+    async def insert(self, owner: Owner) -> None:
+        """Create an owner, raising OwnerAlreadyExistsError for a duplicate ID."""
+
+    @abstractmethod
+    async def update_by_id(self, owner: Owner, *, history_supplied: bool = True) -> None:
+        """Save an existing owner, raising OwnerNotFoundError for a missing ID."""
