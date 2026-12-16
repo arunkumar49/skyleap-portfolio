@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from sky_leap.domain.exceptions import InvalidEmailError, InvalidProfileError
@@ -87,6 +88,32 @@ class ExperienceEntry:
             object.__setattr__(self, field, _require_text(getattr(self, field), field, limit))
 
 
+def _optional_text(value: str, field: str, max_length: int) -> str:
+    """Like _require_text, but an empty value means "not set"."""
+    return _require_text(value, field, max_length) if _clean(value) else ""
+
+
+def _https_url(value: str | None, field: str) -> str | None:
+    """None means "not set". Only https URLs: the page renders them as <a href>."""
+    if value is None:
+        return None
+    cleaned = value.strip()
+    parsed = urlsplit(cleaned)
+    if parsed.scheme != "https" or not parsed.netloc or len(cleaned) > 300:
+        raise InvalidProfileError(field, value)
+    return cleaned
+
+
+@dataclass(frozen=True)
+class Links:
+    linkedin: str | None = None
+    github: str | None = None
+
+    def __post_init__(self):
+        for field in ("linkedin", "github"):
+            object.__setattr__(self, field, _https_url(getattr(self, field), field))
+
+
 @dataclass(frozen=True)
 class SkillCategory:
     category: str
@@ -122,6 +149,10 @@ class Profile:
     languages: tuple[str, ...]
     skills: tuple[SkillCategory, ...]
     experience_history: tuple[ExperienceEntry, ...] = ()
+    location: str = ""
+    timezone: str = ""
+    focus_areas: tuple[str, ...] = ()
+    links: Links = Links()
 
     def __post_init__(self):
         object.__setattr__(self, "headline", _require_text(self.headline, "headline", 500))
@@ -134,6 +165,13 @@ class Profile:
         )
         object.__setattr__(self, "skills", tuple(self.skills))
         object.__setattr__(self, "experience_history", tuple(self.experience_history))
+        object.__setattr__(self, "location", _optional_text(self.location, "location", 120))
+        object.__setattr__(self, "timezone", _optional_text(self.timezone, "timezone", 60))
+        object.__setattr__(
+            self,
+            "focus_areas",
+            tuple(_require_text(area, "focus_area", 60) for area in self.focus_areas),
+        )
 
 
 # --- Entity ---------------------------------------------------------------------

@@ -19,5 +19,10 @@ class OwnerRepositoryInterface(ABC):
         """Create an owner, raising OwnerAlreadyExistsError for a duplicate ID."""
 
     @abstractmethod
-    async def update_by_id(self, owner: Owner, *, history_supplied: bool = True) -> None:
-        """Save an existing owner, raising OwnerNotFoundError for a missing ID."""
+    async def update_by_id(
+        self, owner: Owner, *, omitted_fields: frozenset[str] = frozenset()
+    ) -> None:
+        """Save an existing owner, raising OwnerNotFoundError for a missing ID.
+
+        Profile fields named in omitted_fields keep their stored values.
+        """

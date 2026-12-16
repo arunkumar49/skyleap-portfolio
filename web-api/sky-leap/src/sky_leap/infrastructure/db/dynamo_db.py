@@ -13,6 +13,7 @@ from sky_leap.domain.models.owner import (
     Email,
     Experience,
     ExperienceEntry,
+    Links,
     Owner,
     Profile,
     SkillCategory,
@@ -43,6 +44,11 @@ def _to_owner(item: dict) -> Owner:
                 SkillCategory(category=s["category"], skills=tuple(s["skills"]))
                 for s in profile["skills"]
             ),
+            # Items saved before these fields existed lack them.
+            location=profile.get("location", ""),
+            timezone=profile.get("timezone", ""),
+            focus_areas=tuple(profile.get("focus_areas", [])),
+            links=Links(**profile.get("links", {})),
         ),
     )
 
@@ -85,6 +91,10 @@ def _to_item(owner: Owner) -> dict:
                 {"category": skill.category, "skills": list(skill.skills)}
                 for skill in profile.skills
             ],
+            "location": profile.location,
+            "timezone": profile.timezone,
+            "focus_areas": list(profile.focus_areas),
+            "links": {"linkedin": profile.links.linkedin, "github": profile.links.github},
         },
     }
 
@@ -126,7 +136,9 @@ class DynamoDb(OwnerRepositoryInterface):
         except table.meta.client.exceptions.ConditionalCheckFailedException as exc:
             raise OwnerAlreadyExistsError(owner.owner_id) from exc
 
-    async def update_by_id(self, owner: Owner, *, history_supplied: bool = True) -> None:
+    async def update_by_id(
+        self, owner: Owner, *, omitted_fields: frozenset[str] = frozenset()
+    ) -> None:
         table = self.db.Table("skyleap-portfolio")  # type: ignore
         item = _to_item(owner)
         names = {
@@ -146,7 +158,7 @@ class DynamoDb(OwnerRepositoryInterface):
             "#email = :email",
         ]
         for field, value in item["profile"].items():
-            if field == "experience_history" and not history_supplied:
+            if field in omitted_fields:
                 continue
             field_alias = f"#profile_{field}"
             value_alias = f":profile_{field}"

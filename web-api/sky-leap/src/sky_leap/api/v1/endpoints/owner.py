@@ -12,7 +12,12 @@ from sky_leap.domain.exceptions import (
     OwnerAlreadyExistsError,
     OwnerNotFoundError,
 )
-from sky_leap.schema.owner import OwnerInsertRequest, OwnerResponse, OwnerUpdateRequest
+from sky_leap.schema.owner import (
+    OwnerInsertRequest,
+    OwnerResponse,
+    OwnerUpdateRequest,
+    omitted_profile_fields,
+)
 from sky_leap.services.owner_service import OwnerService
 
 router = APIRouter(
@@ -75,7 +80,7 @@ async def update_owner(
     try:
         owner = await service.update_by_id(
             request.to_domain(owner_id),
-            history_supplied="experience_history" in request.profile.model_fields_set,
+            omitted_fields=omitted_profile_fields(request.profile),
         )
     except OwnerNotFoundError:
         raise HTTPException(status_code=404, detail="Owner not found") from None

@@ -30,6 +30,8 @@ class OwnerService():
         await self.repo.insert(owner)
         return owner
 
-    async def update_by_id(self, owner: Owner, *, history_supplied: bool = True) -> Owner:
-        await self.repo.update_by_id(owner, history_supplied=history_supplied)
+    async def update_by_id(
+        self, owner: Owner, *, omitted_fields: frozenset[str] = frozenset()
+    ) -> Owner:
+        await self.repo.update_by_id(owner, omitted_fields=omitted_fields)
         return await self.get_owner_details(owner.owner_id)

@@ -89,7 +89,11 @@ def test_insert_duplicate_and_update_missing(owner_api, owner_payload):
         "TableName": TABLE,
         "Item": {
             **owner_payload, "id": OWNER_ID, "email": "ada@example.org",
-            "profile": {**owner_payload["profile"], "experience_history": []},
+            "profile": {
+                **owner_payload["profile"], "experience_history": [],
+                "location": "", "timezone": "", "focus_areas": [],
+                "links": {"linkedin": None, "github": None},
+            },
         },
         "ConditionExpression": Attr("id").not_exists(),
     }
@@ -229,5 +233,64 @@ def test_update_preserves_omitted_history_and_clears_explicit_empty(owner_api, o
 def test_invalid_history_rejected_before_database_write(owner_api, owner_payload, changes):
     client, _, _, _ = owner_api
     owner_payload["profile"]["experience_history"] = [{**history_entry(), **changes}]
+    response = client.put(f"/owner/{OWNER_ID}", json=owner_payload, headers=AUTH)
+    assert response.status_code == 422
+
+
+CONTACT_FIELDS = {
+    "location": "Bengaluru, Karnataka, India",
+    "timezone": "IST (UTC+5:30)",
+    "focus_areas": ["Computer vision", "RAG & agentic AI"],
+    "links": {"linkedin": "https://www.linkedin.com/in/example", "github": None},
+}
+
+
+def test_contact_fields_round_trip(owner_payload):
+    owner_payload["profile"].update(deepcopy(CONTACT_FIELDS))
+    stored = _to_item(OwnerUpdateRequest(**owner_payload).to_domain(UUID(OWNER_ID)))
+    response = OwnerResponse.from_domain(_to_owner(stored)).model_dump()["profile"]
+    assert {field: response[field] for field in CONTACT_FIELDS} == CONTACT_FIELDS
+
+
+def test_legacy_item_has_empty_contact_fields(owner_payload):
+    legacy = {**owner_payload, "id": OWNER_ID}
+    profile = OwnerResponse.from_domain(_to_owner(legacy)).profile
+    assert (profile.location, profile.timezone, profile.focus_areas) == ("", "", [])
+    assert (profile.links.linkedin, profile.links.github) == (None, None)
+
+
+@pytest.mark.parametrize("supplied", [False, True])
+def test_update_preserves_omitted_contact_fields(owner_api, owner_payload, supplied):
+    client, stubber, resource, _ = owner_api
+    requests = []
+    resource.meta.client.meta.events.register(
+        "before-parameter-build.dynamodb.UpdateItem",
+        lambda params, **_: requests.append(deepcopy(params)),
+    )
+    if supplied:
+        owner_payload["profile"].update(deepcopy(CONTACT_FIELDS))
+    stored = _to_item(OwnerUpdateRequest(**owner_payload).to_domain(UUID(OWNER_ID)))
+    stubber.add_response("update_item", {}, update_params(OWNER_ID))
+    stubber.add_response(
+        "get_item", {"Item": {key: TypeSerializer().serialize(value) for key, value in stored.items()}},
+        {"TableName": TABLE, "Key": {"id": OWNER_ID}, "ConsistentRead": True},
+    )
+    response = client.put(f"/owner/{OWNER_ID}", json=owner_payload, headers=AUTH)
+    assert response.status_code == 200
+    written = set(requests[0]["ExpressionAttributeNames"].values())
+    assert {field: field in written for field in CONTACT_FIELDS} == dict.fromkeys(CONTACT_FIELDS, supplied)
+
+
+@pytest.mark.parametrize("changes", [
+    {"links": {"linkedin": "http://www.linkedin.com/in/example"}},
+    {"links": {"github": "javascript:alert(1)"}},
+    {"links": {"github": "https://"}},
+    {"links": {"github": ""}},
+    {"focus_areas": [" "]},
+    {"location": "x" * 121},
+])
+def test_invalid_contact_fields_rejected_before_database_write(owner_api, owner_payload, changes):
+    client, _, _, _ = owner_api
+    owner_payload["profile"].update(changes)
     response = client.put(f"/owner/{OWNER_ID}", json=owner_payload, headers=AUTH)
     assert response.status_code == 422
