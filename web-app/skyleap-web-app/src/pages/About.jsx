@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
+import { formatMonth, getExperienceHistory } from '../api/owner.js'
 import DetailList from '../components/DetailList.jsx'
 import SectionHeading from '../components/SectionHeading.jsx'
 import { TagList } from '../components/Tag.jsx'
-import { experience, links, personalDetails, profile, skillGroups, writing } from '../content/site.js'
+import { links, personalDetails, profile, skillGroups, writing } from '../content/site.js'
 import './About.css'
 
 function DownloadIcon() {
@@ -32,6 +34,20 @@ function Elsewhere() {
 }
 
 export default function About() {
+  const [experienceState, setExperienceState] = useState({ status: 'loading', items: [] })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getExperienceHistory(controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) setExperienceState({ status: 'ready', items })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setExperienceState({ status: 'error', items: [] })
+      })
+    return () => controller.abort()
+  }, [])
+
   const details = [
     ...personalDetails,
     { label: 'Email', value: <a href={`mailto:${profile.email}`}>{profile.email}</a> },
@@ -93,15 +109,22 @@ export default function About() {
 
       <section aria-labelledby="ex-title" className="container about-section">
         <SectionHeading id="ex-title">Experience</SectionHeading>
+        {experienceState.status === 'loading' && <p role="status">Loading experience…</p>}
+        {experienceState.status === 'error' && <p role="status">Experience is unavailable. Please try again later.</p>}
+        {experienceState.status === 'ready' && experienceState.items.length === 0 && (
+          <p>No experience entries yet.</p>
+        )}
         <ol className="timeline">
-          {experience.map((item) => (
-            <li key={`${item.period}-${item.role}`} className="timeline__item">
-              <span className="timeline__period">{item.period}</span>
+          {experienceState.items.map((item, index) => (
+            <li key={`${item.start_date}-${item.job_title}-${item.company}-${index}`} className="timeline__item">
+              <span className="timeline__period">
+                {formatMonth(item.start_date)} – {item.end_date ? formatMonth(item.end_date) : 'Present'}
+              </span>
               <div className="timeline__body">
                 <span className="timeline__role">
-                  {item.role} <span className="timeline__company">· {item.company}</span>
+                  {item.job_title} <span className="timeline__company">· {item.company}</span>
                 </span>
-                <span className="timeline__summary">{item.summary}</span>
+                <span className="timeline__summary">{item.description}</span>
               </div>
             </li>
           ))}
