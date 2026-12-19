@@ -1,3 +1,4 @@
+from dataclasses import asdict
 from uuid import UUID
 
 from boto3.dynamodb.conditions import Attr
@@ -17,6 +18,7 @@ from sky_leap.domain.models.owner import (
     Owner,
     Profile,
     SkillCategory,
+    WritingPost,
 )
 
 
@@ -30,6 +32,11 @@ def _to_owner(item: dict) -> Owner:
         email=Email(item["email"]),
         profile=Profile(
             headline=profile["headline"],
+            public_email=profile.get("public_email"),
+            portrait_url=profile.get("portrait_url"),
+            resume_url=profile.get("resume_url"),
+            about_secondary=profile.get("about_secondary"),
+            writing=tuple(WritingPost(**post) for post in profile.get("writing") or []),
             bio=profile["bio"],
             role=profile["role"],
             company=profile["company"],
@@ -63,6 +70,11 @@ def _to_item(owner: Owner) -> dict:
         "email": owner.email.value,
         "profile": {
             "headline": profile.headline,
+            "public_email": profile.public_email,
+            "portrait_url": profile.portrait_url,
+            "resume_url": profile.resume_url,
+            "about_secondary": profile.about_secondary,
+            "writing": [asdict(post) for post in profile.writing],
             "bio": profile.bio,
             "role": profile.role,
             "company": profile.company,
