@@ -11,9 +11,6 @@ export const profile = {
   role: 'Senior Software Engineer',
   company: 'Scalian Group India',
   email: 'test@skyleap.in',
-  location: 'Bengaluru, Karnataka, India',
-  locationShort: 'Bengaluru',
-  timezone: 'IST (UTC+5:30)',
   status: 'Open to collaborations',
   snippet: 'print("Hello, World!")',
   heroIntro: {
@@ -29,29 +26,21 @@ export const profile = {
     'I started as a trainee straight after my engineering degree in Electronics and Communication, was promoted within about six months, and today lead a small team of developers while staying hands-on.',
 }
 
+// Location, timezone, focus areas and the LinkedIn/GitHub links come from the
+// owner API (features/owner), not from this file.
+
 // Set a value to show the link; null hides it everywhere.
 export const links = {
-  linkedin: null,
-  github: null,
   resumeUrl: null,
   portraitUrl: null,
 }
 
-export const focusAreas = ['.NET & React', 'Computer vision', 'RAG & agentic AI', 'Cloud (AWS, Azure)']
-
-export const personalDetails = [
-  { label: 'Full name', value: profile.name },
-  { label: 'Role', value: `${profile.role} · ${profile.company}` },
-  { label: 'Based in', value: `${profile.location} · ${profile.timezone}` },
-  { label: 'Focus areas', value: focusAreas.join(' · ') },
-  {
-    label: 'Education',
-    value: 'B.E., Electronics and Communication Engineering · Dayananda Sagar College of Engineering',
-  },
-  { label: 'Experience', value: 'Since 2022 · 10 to 20 projects across web, ML, computer vision and cloud' },
-  { label: 'Languages', value: 'Kannada, English' },
-  { label: 'Open to', value: 'Collaboration on AI, computer vision and RAG projects' },
-]
+export const background = {
+  education: 'B.E., Electronics and Communication Engineering · Dayananda Sagar College of Engineering',
+  experience: 'Since 2022 · 10 to 20 projects across web, ML, computer vision and cloud',
+  languages: 'Kannada, English',
+  openTo: 'Collaboration on AI, computer vision and RAG projects',
+}
 
 export const skillGroups = [
   {

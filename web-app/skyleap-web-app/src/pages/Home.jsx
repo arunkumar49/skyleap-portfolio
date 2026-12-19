@@ -3,10 +3,12 @@ import CopyEmailButton from '../components/CopyEmailButton.jsx'
 import PatchGrid from '../components/PatchGrid.jsx'
 import { HERO_GRID } from '../components/patchGridPresets.js'
 import { profile } from '../content/site.js'
+import { useOwnerProfile } from '../features/owner/index.js'
 import './Home.css'
 
 export default function Home() {
   const intro = profile.heroIntro
+  const { profile: owner } = useOwnerProfile()
 
   return (
     <div className="home">
@@ -16,7 +18,8 @@ export default function Home() {
             <code className="home-hero__snippet">{profile.snippet}</code>
             <span className="status-pill">
               <span className="status-dot" aria-hidden="true" />
-              {profile.status} · {profile.locationShort}, IST
+              {profile.status}
+              {owner?.locationShort && ` · ${owner.locationShort}, IST`}
             </span>
           </div>
           <h1 className="home-hero__name">{profile.name}</h1>
