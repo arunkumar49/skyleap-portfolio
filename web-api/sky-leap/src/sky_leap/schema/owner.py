@@ -11,6 +11,7 @@ from sky_leap.domain.models.owner import (
     Owner,
     Profile,
     SkillCategory,
+    WritingPost,
 )
 
 
@@ -47,7 +48,21 @@ def sorted_experience_history(entries: tuple[ExperienceEntry, ...]) -> list[Expe
     return sorted(entries, key=lambda entry: (entry.end_date is None, entry.start_date), reverse=True)
 
 
+class WritingPostResponse(BaseModel):
+    id: str
+    title: str
+    category: str
+    date: str
+    summary: str
+    url: str
+
+
 class ProfileResponse(BaseModel):
+    public_email: str | None = None
+    portrait_url: str | None = None
+    resume_url: str | None = None
+    about_secondary: str | None = None
+    writing: list[WritingPostResponse] = Field(default_factory=list)
     headline: str
     bio: str
     role: str
@@ -65,7 +80,10 @@ class ProfileResponse(BaseModel):
 
 
 OPTIONAL_PROFILE_FIELDS = frozenset(
-    {"experience_history", "location", "timezone", "focus_areas", "links"}
+    {
+        "experience_history", "location", "timezone", "focus_areas", "links",
+        "public_email", "portrait_url", "resume_url", "about_secondary", "writing",
+    }
 )
 
 
@@ -92,6 +110,11 @@ class OwnerUpdateRequest(BaseModel):
             email=Email(self.email),
             profile=Profile(
                 headline=profile.headline,
+                public_email=profile.public_email,
+                portrait_url=profile.portrait_url,
+                resume_url=profile.resume_url,
+                about_secondary=profile.about_secondary,
+                writing=tuple(WritingPost(**post.model_dump()) for post in profile.writing),
                 bio=profile.bio,
                 role=profile.role,
                 company=profile.company,
@@ -145,6 +168,14 @@ class OwnerResponse(BaseModel):
             # email=owner.email.value,
             profile=ProfileResponse(
                 headline=p.headline,
+                public_email=p.public_email,
+                portrait_url=p.portrait_url,
+                resume_url=p.resume_url,
+                about_secondary=p.about_secondary,
+                writing=[
+                    WritingPostResponse.model_validate(post, from_attributes=True)
+                    for post in p.writing
+                ],
                 bio=p.bio,
                 role=p.role,
                 company=p.company,

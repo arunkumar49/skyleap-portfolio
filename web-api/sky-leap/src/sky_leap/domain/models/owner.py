@@ -132,6 +132,23 @@ class SkillCategory:
 
 
 @dataclass(frozen=True)
+class WritingPost:
+    id: str
+    title: str
+    category: str
+    date: str
+    summary: str
+    url: str
+
+    def __post_init__(self):
+        for field in ("id", "title", "category", "date", "summary"):
+            object.__setattr__(self, field, _require_text(getattr(self, field), field, 2000))
+        if not self.url:
+            raise InvalidProfileError("url", self.url)
+        object.__setattr__(self, "url", _https_url(self.url, "url"))
+
+
+@dataclass(frozen=True)
 class Profile:
     """Everything a visitor reads about the owner.
 
@@ -153,6 +170,11 @@ class Profile:
     timezone: str = ""
     focus_areas: tuple[str, ...] = ()
     links: Links = Links()
+    public_email: str | None = None
+    portrait_url: str | None = None
+    resume_url: str | None = None
+    about_secondary: str | None = None
+    writing: tuple[WritingPost, ...] = ()
 
     def __post_init__(self):
         object.__setattr__(self, "headline", _require_text(self.headline, "headline", 500))
@@ -164,6 +186,14 @@ class Profile:
             self, "languages", tuple(_require_text(lang, "language", 40) for lang in self.languages)
         )
         object.__setattr__(self, "skills", tuple(self.skills))
+        if self.public_email is not None:
+            object.__setattr__(self, "public_email", Email(self.public_email).value)
+        for field in ("portrait_url", "resume_url"):
+            object.__setattr__(self, field, _https_url(getattr(self, field), field))
+        if self.about_secondary is not None:
+            secondary = _require_text(self.about_secondary, "about_secondary", 2000)
+            object.__setattr__(self, "about_secondary", secondary)
+        object.__setattr__(self, "writing", tuple(self.writing))
         object.__setattr__(self, "experience_history", tuple(self.experience_history))
         object.__setattr__(self, "location", _optional_text(self.location, "location", 120))
         object.__setattr__(self, "timezone", _optional_text(self.timezone, "timezone", 60))

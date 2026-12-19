@@ -91,6 +91,8 @@ def test_insert_duplicate_and_update_missing(owner_api, owner_payload):
             **owner_payload, "id": OWNER_ID, "email": "ada@example.org",
             "profile": {
                 **owner_payload["profile"], "experience_history": [],
+                "public_email": None, "portrait_url": None, "resume_url": None,
+                "about_secondary": None, "writing": [],
                 "location": "", "timezone": "", "focus_areas": [],
                 "links": {"linkedin": None, "github": None},
             },
@@ -168,6 +170,24 @@ def history_entry(start="2022-01", end=None, title="Engineer"):
         "start_date": start, "end_date": end, "job_title": title,
         "company": "Example", "description": "Built software",
     }
+
+
+def test_about_content_round_trip(owner_payload):
+    content = {
+        "public_email": "public@example.org",
+        "portrait_url": "https://example.org/me.jpg",
+        "resume_url": "https://example.org/resume.pdf",
+        "about_secondary": "More about me",
+        "writing": [{
+            "id": "one", "title": "First post", "category": "Cloud",
+            "date": "2026", "summary": "Overview", "url": "https://example.org/one",
+        }],
+    }
+    owner_payload["profile"].update(content)
+    owner = OwnerUpdateRequest(**owner_payload).to_domain(UUID(OWNER_ID))
+    response = OwnerResponse.from_domain(_to_owner(_to_item(owner))).model_dump()
+    assert "email" not in response
+    assert {key: response["profile"][key] for key in content} == content
 
 
 def test_history_round_trip_and_stable_response_order(owner_payload):
