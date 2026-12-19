@@ -1,6 +1,7 @@
 import CopyEmailButton from '../components/CopyEmailButton.jsx'
 import { TagList } from '../components/Tag.jsx'
-import { contactTopics, links, profile } from '../content/site.js'
+import { contactTopics, profile } from '../content/site.js'
+import { useOwnerProfile } from '../features/owner/index.js'
 import './Contact.css'
 
 /*
@@ -22,6 +23,10 @@ function handleSubmit(event) {
 
 export default function Contact() {
   const firstName = profile.name.split(' ')[0]
+  // owner is null while loading and after an error; its rows are then hidden.
+  const { profile: owner } = useOwnerProfile()
+  const linkedin = owner?.links.linkedin
+  const github = owner?.links.github
 
   return (
     <>
@@ -56,25 +61,31 @@ export default function Contact() {
               </CopyEmailButton>
             </dd>
           </div>
-          <div className="contact-info__row">
-            <dt>Location</dt>
-            <dd>
-              {profile.location}
-              <br />
-              <span className="contact-info__sub">{profile.timezone}</span>
-            </dd>
-          </div>
-          {(links.linkedin || links.github) && (
+          {owner?.location && (
+            <div className="contact-info__row">
+              <dt>Location</dt>
+              <dd>
+                {owner.location}
+                {owner.timezone && (
+                  <>
+                    <br />
+                    <span className="contact-info__sub">{owner.timezone}</span>
+                  </>
+                )}
+              </dd>
+            </div>
+          )}
+          {(linkedin || github) && (
             <div className="contact-info__row">
               <dt>Social</dt>
               <dd className="contact-info__social">
-                {links.linkedin && (
-                  <a href={links.linkedin} target="_blank" rel="noreferrer">
+                {linkedin && (
+                  <a href={linkedin} target="_blank" rel="noreferrer">
                     LinkedIn profile ↗
                   </a>
                 )}
-                {links.github && (
-                  <a href={links.github} target="_blank" rel="noreferrer">
+                {github && (
+                  <a href={github} target="_blank" rel="noreferrer">
                     GitHub ↗
                   </a>
                 )}
