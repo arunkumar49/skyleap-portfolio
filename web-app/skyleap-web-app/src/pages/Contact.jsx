@@ -1,16 +1,18 @@
+import { useEffect, useRef } from 'react'
+import AuthCard from '../features/auth/AuthCard.jsx'
+import { restoreSession, useSession } from '../features/auth/session.js'
 import CopyEmailButton from '../components/CopyEmailButton.jsx'
 import { TagList } from '../components/Tag.jsx'
 import { contactTopics, profile } from '../content/site.js'
 import { useOwnerProfile } from '../features/owner/index.js'
 import './Contact.css'
 
-/*
- * No backend yet: submitting opens the visitor's email app with the message prefilled.
- * Replace handleSubmit with an API call once a contact endpoint exists.
- */
-function handleSubmit(event) {
+async function handleSubmit(event, user) {
   event.preventDefault()
+  if (!user) return
   const data = new FormData(event.currentTarget)
+  const current = await restoreSession()
+  if (!current || current.id !== user.id) return
   const name = data.get('name').trim()
   const email = data.get('email').trim()
   const subject = data.get('subject').trim()
@@ -22,6 +24,30 @@ function handleSubmit(event) {
 }
 
 export default function Contact() {
+  const { user, loading, error } = useSession()
+  const gate = useRef(null)
+  const locked = !user
+  const previous = useRef(locked)
+  useEffect(() => {
+    if (previous.current !== locked) {
+      gate.current.querySelector(locked ? '#auth-title' : '.page-head__title')?.focus()
+      previous.current = locked
+    }
+  }, [locked])
+
+  return (
+    <div className="contact-gate" ref={gate}>
+      <div className="contact-content" inert={locked}>
+        <ContactContent key={user?.id ?? 'guest'} user={user} />
+      </div>
+      <div className="contact-cover" inert={!locked}>
+        <AuthCard key={locked ? 'guest' : 'signed-in'} loading={loading} error={error} />
+      </div>
+    </div>
+  )
+}
+
+function ContactContent({ user }) {
   const firstName = profile.name.split(' ')[0]
   // owner is null while loading and after an error; its rows are then hidden.
   const { profile: owner } = useOwnerProfile()
@@ -34,7 +60,7 @@ export default function Contact() {
         <div className="page-head">
           <div className="page-head__title-group">
             <span className="eyebrow">/contact</span>
-            <h1 className="page-head__title">Get in touch</h1>
+            <h1 className="page-head__title" tabIndex={-1}>Get in touch</h1>
           </div>
           <p className="page-head__lede">
             Interested in collaborating on AI, computer vision or web projects, or just want to say hi? Drop me a
@@ -100,17 +126,19 @@ export default function Contact() {
           </div>
         </dl>
 
-        <form className="contact-form" onSubmit={handleSubmit}>
+        <form className="contact-form" onSubmit={(event) => handleSubmit(event, user)}>
           <div className="contact-form__pair">
             <div className="field">
               <label htmlFor="c-name">Name</label>
-              <input id="c-name" name="name" type="text" autoComplete="name" placeholder="John Doe" required />
+              <input id="c-name" name="name" defaultValue={user?.name} type="text" autoComplete="name" placeholder="John Doe" required />
             </div>
             <div className="field">
               <label htmlFor="c-email">Email</label>
               <input
                 id="c-email"
                 name="email"
+                defaultValue={user?.email}
+                readOnly={Boolean(user?.verified && user.email)}
                 type="email"
                 autoComplete="email"
                 placeholder="john@example.com"
