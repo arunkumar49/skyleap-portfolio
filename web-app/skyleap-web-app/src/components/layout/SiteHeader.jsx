@@ -1,5 +1,6 @@
 import { Link, NavLink } from 'react-router'
 import { profile } from '../../content/site.js'
+import UserMenu from '../../features/auth/UserMenu.jsx'
 import ThemeToggle from '../ThemeToggle.jsx'
 import { navItems } from './navItems.js'
 import './SiteHeader.css'
@@ -21,6 +22,7 @@ export default function SiteHeader() {
             </NavLink>
           ))}
           <ThemeToggle />
+          <UserMenu />
         </div>
       </nav>
     </header>

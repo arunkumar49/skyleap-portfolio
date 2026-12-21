@@ -1,0 +1,38 @@
+.user-menu { position: relative; }
+.user-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--surface-muted);
+  color: var(--text);
+  border: 1px solid var(--divider);
+  font: 600 15px var(--font-display);
+}
+
+.user-avatar:hover { border-color: var(--text); }
+.user-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  gap: 6px;
+  width: min(256px, 80vw);
+  padding: 18px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 14%);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.user-popover span { color: var(--text-2); }
+.user-popover .btn { margin-top: 10px; justify-content: center; }
+
+@media (max-width: 580px) {
+  .site-header__links:has(.user-menu) {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+}
