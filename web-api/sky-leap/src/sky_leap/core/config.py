@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     retrieval_candidates: int = 20
     rrf_k: int = 60
     reranker: str = ""
+    client_id: str = ""
+    user_pool_id: str = ""
+    jwks_url: str = ""
 
     model_config = SettingsConfigDict(
         env_file=".env",
