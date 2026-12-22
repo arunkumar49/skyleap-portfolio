@@ -33,22 +33,18 @@ function Elsewhere({ socialLinks }) {
 
 export default function About() {
   const { profile: owner } = useOwnerProfile()
-  const about = owner?.about
   const profile = {
-    name: about?.name ?? fallback.profile.name,
-    initials: about?.initials ?? fallback.profile.initials,
-    role: about?.role ?? fallback.profile.role,
-    company: about?.company ?? fallback.profile.company,
-    email: about?.email ?? fallback.profile.email,
-    aboutIntro: about?.aboutIntro ?? fallback.profile.aboutIntro,
-    aboutSecondary: about?.aboutSecondary ?? fallback.profile.aboutSecondary,
+    name: owner?.name ?? fallback.profile.name,
+    initials: owner?.initials ?? fallback.profile.initials,
+    role: owner?.role ?? fallback.profile.role,
+    company: owner?.company ?? fallback.profile.company,
+    email: owner?.email ?? fallback.profile.email,
+    aboutIntro: owner?.bio ?? fallback.profile.aboutIntro,
+    aboutSecondary: fallback.profile.aboutSecondary,
   }
-  const links = {
-    portraitUrl: about?.portraitUrl ?? fallback.links.portraitUrl,
-    resumeUrl: about?.resumeUrl ?? fallback.links.resumeUrl,
-  }
-  const skillGroups = about?.skillGroups ?? fallback.skillGroups
-  const writing = about?.writing ?? fallback.writing
+  const links = fallback.links
+  const skillGroups = owner?.skillGroups ?? fallback.skillGroups
+  const writing = fallback.writing
   const history = owner?.experienceHistory ?? fallback.experience.map((item) => ({
     period: item.period,
     jobTitle: item.role,
@@ -61,10 +57,10 @@ export default function About() {
     { label: 'Role', value: `${profile.role} · ${profile.company}` },
     { label: 'Based in', value: owner && [owner.location, owner.timezone].filter(Boolean).join(' · ') },
     { label: 'Focus areas', value: owner?.focusAreas.join(' · ') },
-    { label: 'Education', value: about?.education ?? fallback.background.education },
-    { label: 'Experience', value: about?.experience ?? fallback.background.experience },
-    { label: 'Languages', value: about?.languages ?? fallback.background.languages },
-    { label: 'Open to', value: about?.openTo ?? fallback.background.openTo },
+    { label: 'Education', value: owner?.education ?? fallback.background.education },
+    { label: 'Experience', value: owner?.experience ?? fallback.background.experience },
+    { label: 'Languages', value: owner?.languages ?? fallback.background.languages },
+    { label: 'Open to', value: owner?.openTo ?? fallback.background.openTo },
     { label: 'Email', value: <a href={`mailto:${profile.email}`}>{profile.email}</a> },
     { label: 'Elsewhere', value: hasSocialLinks ? <Elsewhere socialLinks={owner.links} /> : null },
   ]

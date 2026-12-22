@@ -17,7 +17,7 @@ from sky_leap.services.owner_service import OwnerService
 OWNER_ID = "7522a165-ba77-4208-acb0-ba62879c3f47"
 MISSING_ID = "53e73883-8a36-4cef-8d6b-88165b42d2bd"
 AUTH = {"Authorization": "Bearer test-owner-token"}
-TABLE = "skyleap-portfolio"
+TABLE = "test-owners"
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def owner_api(monkeypatch):
     monkeypatch.setitem(
         app.dependency_overrides,
         get_owner_service,
-        lambda: OwnerService(DynamoDb(resource)),
+        lambda: OwnerService(DynamoDb(resource, TABLE)),
     )
     with TestClient(app) as client, Stubber(resource.meta.client) as stubber:
         yield client, stubber, resource, settings

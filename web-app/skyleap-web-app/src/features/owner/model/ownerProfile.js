@@ -1,5 +1,5 @@
 /*
- * Maps the GET /owner/{id} response to the shape the UI uses (camelCase) and
+ * Maps the GET /portfolio response to the shape the UI uses (camelCase) and
  * checks it at runtime, so a malformed response fails here with a clear error
  * instead of crashing a component mid-render.
  */
@@ -53,71 +53,53 @@ function toExperienceEntry(entry, index) {
   }
 }
 
-function optionalText(value, field) {
-  return value == null ? null : text(value, field).trim() || null
-}
-
-function toAbout(json, profile) {
-  const name = [optionalText(json.first_name, 'first_name'), optionalText(json.last_name, 'last_name')]
-    .filter(Boolean).join(' ')
-  const education = profile.education
-  const experience = profile.experience
-  const degree = [education?.course, education?.stream]
-    .map((value) => optionalText(value, 'education')).filter(Boolean).join(', ')
-
-  return {
-    name: name || null,
-    initials: name ? name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() : null,
-    role: optionalText(profile.role, 'role'),
-    company: optionalText(profile.company, 'company'),
-    email: optionalText(profile.public_email, 'public_email'),
-    aboutIntro: optionalText(profile.bio, 'bio'),
-    aboutSecondary: optionalText(profile.about_secondary, 'about_secondary'),
-    portraitUrl: httpsUrl(profile.portrait_url, 'portrait_url'),
-    resumeUrl: httpsUrl(profile.resume_url, 'resume_url'),
-    education: [degree, optionalText(education?.college, 'college')].filter(Boolean).join(' · ') || null,
-    experience: [optionalText(experience?.period, 'period'), optionalText(experience?.summary, 'summary')]
-      .filter(Boolean).join(' · ') || null,
-    languages: profile.languages == null ? null : textList(profile.languages, 'languages').join(', '),
-    openTo: optionalText(profile.open_to, 'open_to'),
-    skillGroups: profile.skills?.map((group) => ({
-      title: text(group.category, 'category'),
-      items: textList(group.skills, 'skills'),
-    })),
-    writing: profile.writing?.map((post) => ({
-      id: text(post.id, 'writing.id'),
-      title: text(post.title, 'writing.title'),
-      category: text(post.category, 'writing.category'),
-      date: text(post.date, 'writing.date'),
-      summary: text(post.summary, 'writing.summary'),
-      url: httpsUrl(post.url ?? '', 'writing.url'),
-    })),
-  }
+function list(value, field) {
+  if (!Array.isArray(value)) throw new InvalidOwnerProfileError(field)
+  return value
 }
 
 export function toOwnerProfile(json) {
-  const profile = json?.profile
-  if (profile === null || typeof profile !== 'object') throw new InvalidOwnerProfileError('profile')
-
-  // Older API versions omit these fields; treat a missing field as "not set".
-  const location = text(profile.location ?? '', 'location')
-  const links = profile.links ?? {}
-  if (links === null || typeof links !== 'object') throw new InvalidOwnerProfileError('links')
-  const history = profile.experience_history ?? []
-  if (!Array.isArray(history)) throw new InvalidOwnerProfileError('experience_history')
+  if (!json?.hero) throw new InvalidOwnerProfileError('hero')
+  const { hero, about, contact, education, experience, skills, social } = json
+  const firstName = text(hero.first_name, 'hero.first_name').trim()
+  const lastName = text(hero.last_name, 'hero.last_name').trim()
+  const name = [firstName, lastName].join(' ')
+  const location = text(contact?.location ?? '', 'contact.location')
+  const qualifications = education && list(education.qualifications, 'qualifications')
+    .map((item) => [
+      [text(item?.course, 'course'), text(item?.stream, 'stream')].join(', '),
+      text(item?.college, 'college'),
+    ].join(' · '))
 
   return {
-    about: toAbout(json, profile),
+    name,
+    firstName,
+    initials: name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase(),
+    role: text(hero.role, 'hero.role'),
+    company: text(hero.company, 'hero.company'),
+    headline: text(hero.headline, 'hero.headline'),
+    email: contact && text(contact.email, 'contact.email'),
+    openTo: contact && text(contact.open_to, 'contact.open_to'),
     location,
-    // "Bengaluru, Karnataka, India" -> "Bengaluru"
     locationShort: location.split(',')[0].trim(),
-    timezone: text(profile.timezone ?? '', 'timezone'),
-    focusAreas: textList(profile.focus_areas ?? [], 'focus_areas'),
+    timezone: text(contact?.timezone ?? '', 'contact.timezone'),
+    bio: about && text(about.bio, 'about.bio'),
+    focusAreas: textList(about?.focus_areas ?? [], 'focus_areas'),
+    languages: about && textList(about.languages, 'languages').join(', '),
+    education: qualifications?.join(' / '),
+    experience: experience && [
+      text(experience.period, 'period'), text(experience.summary, 'summary'),
+    ].join(' · '),
+    experienceHistory: experience && list(experience.experience_history, 'experience_history')
+      .map(toExperienceEntry),
+    skillGroups: skills && list(skills.categories, 'categories').map((group) => ({
+      title: text(group?.category, 'category'),
+      items: textList(group?.skills, 'skills'),
+    })),
     links: {
-      linkedin: httpsUrl(links.linkedin, 'links.linkedin'),
-      github: httpsUrl(links.github, 'links.github'),
+      linkedin: httpsUrl(social?.linkedin, 'social.linkedin'),
+      github: httpsUrl(social?.github, 'social.github'),
     },
-    experienceHistory: history.map(toExperienceEntry),
   }
 }
 
