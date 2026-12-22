@@ -23,6 +23,9 @@ export default function SiteHeader() {
               {item.label}
             </NavLink>
           ))}
+          {import.meta.env.DEV && (
+            <NavLink to="/admin" className="site-header__link">Admin</NavLink>
+          )}
           <ThemeToggle />
           <UserMenu />
         </div>
