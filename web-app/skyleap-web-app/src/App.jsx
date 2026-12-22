@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Route, Routes } from 'react-router'
 import Layout from './components/layout/Layout.jsx'
 import About from './pages/About.jsx'
@@ -5,6 +6,8 @@ import Contact from './pages/Contact.jsx'
 import Home from './pages/Home.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Projects from './pages/Projects.jsx'
+
+const Admin = import.meta.env.DEV && lazy(() => import('./pages/Admin.jsx'))
 
 export default function App() {
   return (
@@ -14,6 +17,9 @@ export default function App() {
         <Route path="projects" element={<Projects />} />
         <Route path="about" element={<About />} />
         <Route path="contact" element={<Contact />} />
+        {import.meta.env.DEV && (
+          <Route path="admin" element={<Suspense fallback="Loading editor…"><Admin /></Suspense>} />
+        )}
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

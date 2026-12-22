@@ -66,14 +66,23 @@ export function toOwnerProfile(json) {
   const name = [firstName, lastName].join(' ')
   const location = text(contact?.location ?? '', 'contact.location')
   const qualifications = education && list(education.qualifications, 'qualifications')
-    .map((item) => [
-      [text(item?.course, 'course'), text(item?.stream, 'stream')].join(', '),
-      text(item?.college, 'college'),
-    ].join(' · '))
+    .map((item) => ({
+      course: text(item?.course, 'course'),
+      stream: text(item?.stream, 'stream'),
+      college: text(item?.college, 'college'),
+    }))
+  const languageList = about && textList(about.languages, 'languages')
+  const period = experience && text(experience.period, 'period')
+  const summary = experience && text(experience.summary, 'summary')
 
   return {
     name,
     firstName,
+    lastName,
+    qualifications,
+    languageList,
+    period,
+    summary,
     initials: name.split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase(),
     role: text(hero.role, 'hero.role'),
     company: text(hero.company, 'hero.company'),
@@ -85,11 +94,9 @@ export function toOwnerProfile(json) {
     timezone: text(contact?.timezone ?? '', 'contact.timezone'),
     bio: about && text(about.bio, 'about.bio'),
     focusAreas: textList(about?.focus_areas ?? [], 'focus_areas'),
-    languages: about && textList(about.languages, 'languages').join(', '),
-    education: qualifications?.join(' / '),
-    experience: experience && [
-      text(experience.period, 'period'), text(experience.summary, 'summary'),
-    ].join(' · '),
+    languages: languageList?.join(', '),
+    education: qualifications?.map(({ course, stream, college }) => `${course}, ${stream} · ${college}`).join(' / '),
+    experience: experience && [period, summary].join(' · '),
     experienceHistory: experience && list(experience.experience_history, 'experience_history')
       .map(toExperienceEntry),
     skillGroups: skills && list(skills.categories, 'categories').map((group) => ({
