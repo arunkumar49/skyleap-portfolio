@@ -12,7 +12,7 @@ export default function SiteFooter() {
     <footer className="site-footer">
       <div className="container site-footer__inner">
         <span className="site-footer__credit">
-          Built by {profile.name}
+          Built by {owner?.name ?? profile.name}
           {owner?.locationShort && ` · ${owner.locationShort}`} · © {year}
         </span>
         <div className="site-footer__links">

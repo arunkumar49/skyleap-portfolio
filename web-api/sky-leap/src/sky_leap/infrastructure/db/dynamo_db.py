@@ -1,13 +1,24 @@
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from uuid import UUID
 
 from boto3.dynamodb.conditions import Attr
 from boto3.resources.base import ServiceResource
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
+from pydantic import TypeAdapter
 
-from sky_leap.domain.exceptions import OwnerAlreadyExistsError, OwnerNotFoundError
+from sky_leap.domain.exceptions import (
+    InvalidEmailError,
+    InvalidPortfolioError,
+    InvalidProfileError,
+    OwnerAlreadyExistsError,
+    OwnerNotFoundError,
+    PortfolioUnavailableError,
+)
 from sky_leap.domain.interfaces.infrastructure.owner_repository_interface import (
     OwnerRepositoryInterface,
+)
+from sky_leap.domain.interfaces.infrastructure.portfolio_repository_interface import (
+    PortfolioRepositoryInterface,
 )
 from sky_leap.domain.models.owner import (
     Education,
@@ -20,6 +31,7 @@ from sky_leap.domain.models.owner import (
     SkillCategory,
     WritingPost,
 )
+from sky_leap.domain.models.portfolio import PortfolioProfile
 
 
 def _to_owner(item: dict) -> Owner:
@@ -111,13 +123,49 @@ def _to_item(owner: Owner) -> dict:
     }
 
 
-class DynamoDb(OwnerRepositoryInterface):
+_portfolio = TypeAdapter(PortfolioProfile)
+_sections = {field.name for field in fields(PortfolioProfile)}
 
-    def __init__(self, resource: ServiceResource) -> None:
+
+class DynamoDb(OwnerRepositoryInterface, PortfolioRepositoryInterface):
+
+    def __init__(self, resource: ServiceResource, table_name: str) -> None:
         self.db = resource
+        self.table_name = table_name
+
+    def get_portfolio(self, owner_id: UUID) -> PortfolioProfile | None:
+        table = self.db.Table(self.table_name)  # type: ignore
+        params = {
+            "KeyConditionExpression": "#id = :id",
+            "ExpressionAttributeNames": {"#id": "id"},
+            "ExpressionAttributeValues": {":id": str(owner_id)},
+            "ConsistentRead": True,
+        }
+        sections = {}
+        try:
+            while True:
+                page = table.query(**params)
+                for item in page["Items"]:
+                    section = item["section"]
+                    if section in _sections:
+                        if not isinstance(item.get("data"), dict):
+                            raise InvalidPortfolioError()
+                        sections[section] = item["data"]
+                if not page.get("LastEvaluatedKey"):
+                    break
+                params["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+        except (BotoCoreError, ClientError) as exc:
+            raise PortfolioUnavailableError() from exc
+
+        if not sections:
+            return None
+        try:
+            return _portfolio.validate_python(sections)
+        except (ValueError, InvalidEmailError, InvalidProfileError) as exc:
+            raise InvalidPortfolioError() from exc
 
     async def get_by_id(self, owner_id: UUID) -> Owner | None:
-        table = self.db.Table("skyleap-portfolio") # type: ignore
+        table = self.db.Table(self.table_name)  # type: ignore
 
         try:
             response = table.get_item(
@@ -139,7 +187,7 @@ class DynamoDb(OwnerRepositoryInterface):
         return await super().get_by_email(email)
 
     async def insert(self, owner: Owner) -> None:
-        table = self.db.Table("skyleap-portfolio")  # type: ignore
+        table = self.db.Table(self.table_name)  # type: ignore
         try:
             table.put_item(
                 Item=_to_item(owner),
@@ -151,7 +199,7 @@ class DynamoDb(OwnerRepositoryInterface):
     async def update_by_id(
         self, owner: Owner, *, omitted_fields: frozenset[str] = frozenset()
     ) -> None:
-        table = self.db.Table("skyleap-portfolio")  # type: ignore
+        table = self.db.Table(self.table_name)  # type: ignore
         item = _to_item(owner)
         names = {
             "#first_name": "first_name",

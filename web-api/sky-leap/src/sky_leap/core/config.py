@@ -5,6 +5,7 @@ search both import from here, so they always agree on the embedding model,
 dimensions, index and namespace.
 """
 from functools import lru_cache
+from uuid import UUID
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -15,7 +16,9 @@ class Settings(BaseSettings):
     pinecone_api_key: str = Field(min_length=1)
 
     aws_s3_bucket: str = ""
+    aws_dynamodb_table: str = "skyleap-portfolio"
     aws_region: str = "ap-south-1"
+    portfolio_owner_id: UUID | None = None
     owner_admin_token: SecretStr | None = None
     bedrock_llm_model_id: str = Field(
         default="amazon.nova-pro-v1:0", validation_alias="LLM_MODEL_ID"

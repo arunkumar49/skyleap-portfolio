@@ -1,14 +1,17 @@
 from functools import lru_cache
 from typing import Annotated
+
 import boto3
-from fastapi import Depends
+from botocore.exceptions import BotoCoreError, ClientError
+from fastapi import Depends, HTTPException
+
 from sky_leap.core.config import Settings, get_settings
 from sky_leap.infrastructure.db.dynamo_db import DynamoDb
 from sky_leap.infrastructure.storage.s3_storage import S3Storage
 from sky_leap.services.document_service import DocumentService
 from sky_leap.services.owner_service import OwnerService
+from sky_leap.services.portfolio_service import PortfolioService
 from sky_leap.services.rag.generation import GenerateAnswer
-
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
@@ -24,5 +27,20 @@ def get_generation_service() -> GenerateAnswer:
 
 
 def get_owner_service(settings: SettingsDep) -> OwnerService:
-    dynamodb = DynamoDb(boto3.resource('dynamodb', region_name=settings.aws_region))
+    dynamodb = DynamoDb(
+        boto3.resource("dynamodb", region_name=settings.aws_region),
+        settings.aws_dynamodb_table,
+    )
     return OwnerService(dynamodb)
+
+
+def get_portfolio_service(settings: SettingsDep) -> PortfolioService:
+    if settings.portfolio_owner_id is None:
+        raise HTTPException(status_code=500, detail="Portfolio is not configured")
+    try:
+        resource = boto3.resource("dynamodb", region_name=settings.aws_region)
+    except (BotoCoreError, ClientError) as exc:
+        raise HTTPException(status_code=503, detail="Portfolio unavailable") from exc
+    return PortfolioService(
+        DynamoDb(resource, settings.aws_dynamodb_table), settings.portfolio_owner_id
+    )

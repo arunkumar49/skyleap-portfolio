@@ -10,6 +10,8 @@ export default function Home() {
   const intro = profile.heroIntro
   const { profile: owner } = useOwnerProfile()
 
+  const email = owner?.email ?? profile.email
+
   return (
     <div className="home">
       <section className="container home-hero">
@@ -18,22 +20,26 @@ export default function Home() {
             <code className="home-hero__snippet">{profile.snippet}</code>
             <span className="status-pill">
               <span className="status-dot" aria-hidden="true" />
-              {profile.status}
-              {owner?.locationShort && ` · ${owner.locationShort}, IST`}
+              {owner?.openTo ?? profile.status}
+              {owner?.locationShort && ` · ${owner.locationShort}`}
             </span>
           </div>
-          <h1 className="home-hero__name">{profile.name}</h1>
+          <h1 className="home-hero__name">{owner?.name ?? profile.name}</h1>
         </div>
 
         <div className="home-hero__body">
           <div className="home-hero__copy">
-            <p className="home-hero__role">{profile.role}</p>
+            <p className="home-hero__role">{owner?.role ?? profile.role}</p>
             <p className="home-hero__intro">
-              {intro.before}
-              <strong>{intro.highlight1}</strong>
-              {intro.middle}
-              <strong>{intro.highlight2}</strong>
-              {intro.after}
+              {owner?.headline ?? (
+                <>
+                  {intro.before}
+                  <strong>{intro.highlight1}</strong>
+                  {intro.middle}
+                  <strong>{intro.highlight2}</strong>
+                  {intro.after}
+                </>
+              )}
             </p>
             <div className="button-row">
               <Link to="/projects" className="btn btn--primary">
@@ -69,8 +75,8 @@ export default function Home() {
             <Link to="/contact" className="btn home-cta__btn">
               Start a conversation <span aria-hidden="true">→</span>
             </Link>
-            <CopyEmailButton email={profile.email} className="home-cta__copy-btn">
-              Copy {profile.email}
+            <CopyEmailButton email={email} className="home-cta__copy-btn">
+              Copy {email}
             </CopyEmailButton>
           </div>
         </div>

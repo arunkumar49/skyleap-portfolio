@@ -7,7 +7,7 @@ import { contactTopics, profile } from '../content/site.js'
 import { useOwnerProfile } from '../features/owner/index.js'
 import './Contact.css'
 
-async function handleSubmit(event, user) {
+async function handleSubmit(event, user, recipient) {
   event.preventDefault()
   if (!user) return
   const data = new FormData(event.currentTarget)
@@ -19,7 +19,7 @@ async function handleSubmit(event, user) {
   const message = data.get('message').trim()
 
   const body = `${message}\n\n— ${name} (${email})`
-  const href = `mailto:${profile.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  const href = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
   window.location.href = href
 }
 
@@ -48,9 +48,10 @@ export default function Contact() {
 }
 
 function ContactContent({ user }) {
-  const firstName = profile.name.split(' ')[0]
   // owner is null while loading and after an error; its rows are then hidden.
   const { profile: owner } = useOwnerProfile()
+  const firstName = owner?.firstName ?? profile.name.split(' ')[0]
+  const recipient = owner?.email ?? profile.email
   const linkedin = owner?.links.linkedin
   const github = owner?.links.github
 
@@ -75,14 +76,14 @@ function ContactContent({ user }) {
             <dt>Status</dt>
             <dd className="contact-info__status">
               <span className="status-dot" aria-hidden="true" />
-              {profile.status}
+              {owner?.openTo ?? profile.status}
             </dd>
           </div>
           <div className="contact-info__row">
             <dt>Email</dt>
             <dd className="contact-info__email">
-              <a href={`mailto:${profile.email}`}>{profile.email}</a>
-              <CopyEmailButton email={profile.email} className="contact-copy-btn">
+              <a href={`mailto:${recipient}`}>{recipient}</a>
+              <CopyEmailButton email={recipient} className="contact-copy-btn">
                 Copy email
               </CopyEmailButton>
             </dd>
@@ -126,7 +127,7 @@ function ContactContent({ user }) {
           </div>
         </dl>
 
-        <form className="contact-form" onSubmit={(event) => handleSubmit(event, user)}>
+        <form className="contact-form" onSubmit={(event) => handleSubmit(event, user, recipient)}>
           <div className="contact-form__pair">
             <div className="field">
               <label htmlFor="c-name">Name</label>

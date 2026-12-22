@@ -40,3 +40,15 @@ class OwnerAlreadyExistsError(DomainError):
 
     def __str__(self):
         return f"Owner already exists: {self.owner_id}"
+
+
+class PortfolioNotFoundError(DomainError):
+    """No portfolio exists for the configured owner."""
+
+
+class InvalidPortfolioError(DomainError):
+    """The stored portfolio does not match the public schema."""
+
+
+class PortfolioUnavailableError(DomainError):
+    """The portfolio could not be read from storage."""
