@@ -143,3 +143,116 @@ def test_missing_configuration(portfolio_api):
     client, _, settings = portfolio_api
     settings.portfolio_owner_id = None
     assert client.get("/portfolio").status_code == 500
+
+
+PUBLIC_SECTIONS = {
+    "hero": {**HERO, "portrait_url": None, "resume_url": "https://example.org/resume"},
+    "about": {
+        "bio": "Bio",
+        "focus_areas": [],
+        "languages": [],
+        "secondary": "Another paragraph",
+    },
+    "contact": {
+        "email": "ada@example.org",
+        "location": "London",
+        "timezone": "GMT",
+        "open_to": "Mentoring",
+        "topics": [],
+    },
+    "education": {
+        "qualifications": [{"course": "Math", "stream": "Science", "college": "Uni"}]
+    },
+    "experience": {
+        "period": "2020-present",
+        "summary": "Software",
+        "experience_history": [],
+    },
+    "skills": {"categories": [{"category": "Languages", "skills": ["Python"]}]},
+    "social": {"linkedin": None, "github": "https://github.com/example"},
+    "projects": {
+        "projects": [
+            {
+                "id": "p",
+                "title": "Project",
+                "category": "Web",
+                "summary": "Summary",
+                "tags": [],
+                "visual": "grid",
+                "flow": None,
+                "case_study_url": "https://example.org/study",
+            }
+        ]
+    },
+    "research": {
+        "research": [{"id": "r", "title": "Research", "body": "Study", "focus": []}]
+    },
+    "writing": {
+        "writing": [
+            {
+                "id": "w",
+                "title": "Writing",
+                "category": "Web",
+                "date": "2026-01-02",
+                "summary": "Summary",
+                "url": "https://example.org",
+            }
+        ]
+    },
+}
+
+
+def section_read(section):
+    return {
+        "TableName": "test-portfolio",
+        "Key": {"id": OWNER, "section": section},
+        "ConsistentRead": True,
+    }
+
+
+@pytest.mark.parametrize(("section", "data"), PUBLIC_SECTIONS.items())
+def test_public_section(portfolio_api, section, data):
+    client, stub, _ = portfolio_api
+    item = items(**{section: {**data, "internal": "private"}})[0]
+    stub.add_response("get_item", {"Item": item}, section_read(section))
+    response = client.get(f"/portfolio/{section}")
+    assert response.status_code == 200
+    assert response.json() == data
+    assert response.headers["Cache-Control"] == "no-store"
+
+
+@pytest.mark.parametrize(
+    ("db_result", "status"),
+    [
+        ({}, 404),
+        ({"Item": items(projects={"projects": []})[0]}, 200),
+        ({"Item": items(projects={"projects": "invalid"})[0]}, 500),
+    ],
+)
+def test_public_section_missing_empty_or_invalid(portfolio_api, db_result, status):
+    client, stub, _ = portfolio_api
+    stub.add_response("get_item", db_result, section_read("projects"))
+    response = client.get("/portfolio/projects")
+    assert response.status_code == status
+    if status == 200:
+        assert response.json() == {"projects": []}
+    if status == 404:
+        assert response.json() == {"detail": "Projects not found"}
+        assert response.headers["Cache-Control"] == "no-store"
+
+
+def test_public_section_unavailable(portfolio_api):
+    client, stub, _ = portfolio_api
+    stub.add_client_error(
+        "get_item", "InternalServerError", expected_params=section_read("projects")
+    )
+    assert client.get("/portfolio/projects").status_code == 503
+
+
+def test_public_section_does_not_accept_writes(portfolio_api):
+    client, _, _ = portfolio_api
+    assert client.put("/portfolio/projects", json={"projects": []}).status_code == 405
+    assert (
+        client.put("/admin/portfolio/projects", json={"projects": []}).status_code
+        == 404
+    )

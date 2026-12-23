@@ -117,3 +117,89 @@ export function formatMonth(value) {
   const [year, monthNumber] = value.split('-')
   return `${MONTH_NAMES[Number(monthNumber) - 1]} ${year}`
 }
+
+const sectionMappers = {
+  hero(data) {
+    const firstName = text(data.first_name, 'first_name')
+    const lastName = text(data.last_name, 'last_name')
+    return {
+      firstName,
+      name: [firstName, lastName].join(' '),
+      initials: [firstName, lastName].map((part) => part[0]).join('').toUpperCase(),
+      role: text(data.role, 'role'),
+      company: text(data.company, 'company'),
+      headline: text(data.headline, 'headline'),
+      portraitUrl: httpsUrl(data.portrait_url, 'portrait_url'),
+      resumeUrl: httpsUrl(data.resume_url, 'resume_url'),
+    }
+  },
+  about(data) {
+    return {
+      bio: text(data.bio, 'bio'),
+      aboutSecondary: text(data.secondary, 'secondary'),
+      focusAreas: textList(data.focus_areas, 'focus_areas'),
+      languages: textList(data.languages, 'languages').join(', '),
+    }
+  },
+  education(data) {
+    return {
+      education: list(data.qualifications, 'qualifications').map(({ course, stream, college }) =>
+        `${text(course, 'course')}, ${text(stream, 'stream')} · ${text(college, 'college')}`).join(' / '),
+    }
+  },
+  experience(data) {
+    return {
+      experience: [text(data.period, 'period'), text(data.summary, 'summary')].join(' · '),
+      experienceHistory: list(data.experience_history, 'experience_history').map(toExperienceEntry),
+    }
+  },
+  skills(data) {
+    return {
+      skillGroups: list(data.categories, 'categories').map(({ category, skills }) => ({
+        title: text(category, 'category'),
+        items: textList(skills, 'skills'),
+      })),
+    }
+  },
+  contact(data) {
+    const location = text(data.location, 'location')
+    return {
+      email: text(data.email, 'email'),
+      location,
+      locationShort: location.split(',')[0].trim(),
+      openTo: text(data.open_to, 'open_to'),
+      timezone: text(data.timezone, 'timezone'),
+      topics: textList(data.topics, 'topics'),
+    }
+  },
+  social(data) {
+    return {
+      links: {
+        linkedin: httpsUrl(data.linkedin, 'linkedin'),
+        github: httpsUrl(data.github, 'github'),
+      },
+    }
+  },
+  projects(data) {
+    return { projects: list(data.projects, 'projects').map((project) => ({
+      ...project,
+      caseStudyUrl: httpsUrl(project.case_study_url, 'case_study_url'),
+    })) }
+  },
+  research(data) {
+    return { research: list(data.research, 'research') }
+  },
+  writing(data) {
+    return { writing: list(data.writing, 'writing').map((post) => ({
+      ...post,
+      url: httpsUrl(post.url, 'url'),
+    })) }
+  },
+}
+
+export function mapPortfolioSection(section, data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new InvalidOwnerProfileError(section)
+  }
+  return sectionMappers[section](data)
+}

@@ -120,7 +120,7 @@
   {
     "id": "q14",
     "question": "Has Arun migrated a database? When?",
-    "expected_answer": "Yes. In 2023 he migrated .NET applications from Oracle to SQL Server.",
+    "expected_answer": "Yes. In 2023 he migrated FastAPI applications from Oracle to SQL Server.",
     "expected_doc": [
       "project-legacy-modernization-security.md",
       "tech-sql-server.md"

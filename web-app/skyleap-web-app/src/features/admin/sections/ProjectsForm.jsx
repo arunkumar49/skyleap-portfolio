@@ -3,7 +3,7 @@ import TagInput from '../components/TagInput.jsx'
 
 export default function ProjectsForm({ value, onChange }) {
   return (
-    <Entries label="Project" items={value} onChange={onChange} empty={{ title: '', category: '', tags: [], visual: 'grid' }}>
+    <Entries label="Project" items={value} onChange={onChange} createId empty={{ title: '', category: '', tags: [], visual: 'grid' }}>
       {(value, onChange) => (
         <>
           <FormField value={value} onChange={onChange} name="title" label="Title" />

@@ -3,7 +3,7 @@ import TagInput from '../components/TagInput.jsx'
 
 export default function ResearchForm({ value, onChange }) {
   return (
-    <Entries label="Research entry" items={value} onChange={onChange} empty={{ title: '', body: '', focus: [] }}>
+    <Entries label="Research entry" items={value} onChange={onChange} createId empty={{ title: '', body: '', focus: [] }}>
       {(value, onChange) => (
         <>
           <FormField value={value} onChange={onChange} name="title" label="Title" wide />

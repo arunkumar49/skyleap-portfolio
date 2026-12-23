@@ -3,7 +3,7 @@ import DetailList from '../components/DetailList.jsx'
 import SectionHeading from '../components/SectionHeading.jsx'
 import { TagList } from '../components/Tag.jsx'
 import * as fallback from '../content/site.js'
-import { formatMonth, useOwnerProfile } from '../features/owner/index.js'
+import { formatMonth, SectionStatus, useOwnerProfile } from '../features/owner/index.js'
 import './About.css'
 
 function DownloadIcon() {
@@ -32,41 +32,46 @@ function Elsewhere({ socialLinks }) {
 }
 
 export default function About() {
-  const { profile: owner } = useOwnerProfile()
+  const { profile: owner, sections } = useOwnerProfile()
+  const starter = (id, value) => sections[id]?.status === 'missing' ? value : undefined
   const profile = {
-    name: owner?.name ?? fallback.profile.name,
-    initials: owner?.initials ?? fallback.profile.initials,
-    role: owner?.role ?? fallback.profile.role,
-    company: owner?.company ?? fallback.profile.company,
-    email: owner?.email ?? fallback.profile.email,
-    aboutIntro: owner?.bio ?? fallback.profile.aboutIntro,
-    aboutSecondary: fallback.profile.aboutSecondary,
+    name: owner.name ?? starter('hero', fallback.profile.name) ?? 'Portfolio',
+    initials: owner.initials ?? starter('hero', fallback.profile.initials),
+    role: owner.role ?? starter('hero', fallback.profile.role),
+    company: owner.company ?? starter('hero', fallback.profile.company),
+    email: owner.email ?? starter('contact', fallback.profile.email),
+    aboutIntro: owner.bio ?? starter('about', fallback.profile.aboutIntro),
+    aboutSecondary: owner.aboutSecondary ?? starter('about', fallback.profile.aboutSecondary),
   }
-  const links = fallback.links
-  const skillGroups = owner?.skillGroups ?? fallback.skillGroups
-  const writing = fallback.writing
-  const history = owner?.experienceHistory ?? fallback.experience.map((item) => ({
+  const links = sections.hero?.status === 'missing' ? fallback.links : owner
+  const skillGroups = owner.skillGroups ?? starter('skills', fallback.skillGroups) ?? []
+  const writing = owner.writing ?? starter('writing', fallback.writing) ?? []
+  const history = owner.experienceHistory ?? starter('experience', fallback.experience.map((item) => ({
     period: item.period,
     jobTitle: item.role,
     company: item.company,
     description: item.summary,
-  }))
-  const hasSocialLinks = Boolean(owner?.links.linkedin || owner?.links.github)
+  })))
+  const role = [profile.role, profile.company].filter(Boolean).join(' · ')
+  const hasSocialLinks = Boolean(owner.links?.linkedin || owner.links?.github)
   const details = [
     { label: 'Full name', value: profile.name },
-    { label: 'Role', value: `${profile.role} · ${profile.company}` },
+    { label: 'Role', value: role },
     { label: 'Based in', value: owner && [owner.location, owner.timezone].filter(Boolean).join(' · ') },
-    { label: 'Focus areas', value: owner?.focusAreas.join(' · ') },
-    { label: 'Education', value: owner?.education ?? fallback.background.education },
-    { label: 'Experience', value: owner?.experience ?? fallback.background.experience },
-    { label: 'Languages', value: owner?.languages ?? fallback.background.languages },
-    { label: 'Open to', value: owner?.openTo ?? fallback.background.openTo },
-    { label: 'Email', value: <a href={`mailto:${profile.email}`}>{profile.email}</a> },
+    { label: 'Focus areas', value: owner.focusAreas?.join(' · ') },
+    { label: 'Education', value: owner.education ?? starter('education', fallback.background.education) },
+    { label: 'Experience', value: owner.experience ?? starter('experience', fallback.background.experience) },
+    { label: 'Languages', value: owner.languages ?? starter('about', fallback.background.languages) },
+    { label: 'Open to', value: owner.openTo ?? starter('contact', fallback.background.openTo) },
+    { label: 'Email', value: profile.email && <a href={`mailto:${profile.email}`}>{profile.email}</a> },
     { label: 'Elsewhere', value: hasSocialLinks ? <Elsewhere socialLinks={owner.links} /> : null },
   ]
 
   return (
     <>
+      <div className="container">
+        <SectionStatus ids={['about', 'education', 'experience', 'skills', 'writing']} showLoading={false} />
+      </div>
       <section className="container about-hero">
         <figure className="about-portrait">
           {links.portraitUrl ? (
@@ -83,10 +88,10 @@ export default function About() {
           <span className="eyebrow">/about</span>
           <h1 className="about-hero__name">{profile.name}</h1>
           <p className="about-hero__role">
-            {profile.role} · {profile.company}
+            {role}
           </p>
           <p className="about-hero__intro">{profile.aboutIntro}</p>
-          <p className="about-hero__secondary">{profile.aboutSecondary}</p>
+          {profile.aboutSecondary && <p className="about-hero__secondary">{profile.aboutSecondary}</p>}
           <div className="button-row about-hero__actions">
             {links.resumeUrl && (
               <a href={links.resumeUrl} className="btn btn--primary" download>
@@ -120,9 +125,9 @@ export default function About() {
 
       <section aria-labelledby="ex-title" className="container about-section">
         <SectionHeading id="ex-title">Experience</SectionHeading>
-        {history.length === 0 && <p>No experience entries yet.</p>}
+        {history?.length === 0 && <p>No experience entries yet.</p>}
         <ol className="timeline">
-          {history.map((item, index) => (
+          {history?.map((item, index) => (
             <li key={`${item.startDate}-${item.jobTitle}-${item.company}-${index}`} className="timeline__item">
               <span className="timeline__period">
                 {item.period ?? `${formatMonth(item.startDate)} – ${item.endDate ? formatMonth(item.endDate) : 'Present'}`}

@@ -1,21 +1,39 @@
 from pydantic import BaseModel
 
 from sky_leap.domain.models.portfolio import (
-    About,
-    Contact,
     Education,
     Experience,
-    Hero,
     PortfolioProfile,
     Skills,
     Social,
 )
 
 
+class HeroResponse(BaseModel):
+    first_name: str
+    last_name: str
+    headline: str
+    role: str
+    company: str
+
+
+class AboutResponse(BaseModel):
+    bio: str
+    focus_areas: tuple[str, ...]
+    languages: tuple[str, ...]
+
+
+class ContactResponse(BaseModel):
+    email: str
+    location: str
+    open_to: str
+    timezone: str
+
+
 class PortfolioResponse(BaseModel):
-    hero: Hero
-    about: About | None
-    contact: Contact | None
+    hero: HeroResponse
+    about: AboutResponse | None
+    contact: ContactResponse | None
     education: Education | None
     experience: Experience | None
     skills: Skills | None

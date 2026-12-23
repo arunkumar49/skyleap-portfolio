@@ -1,7 +1,9 @@
-import { useId, useState } from 'react'
+import { useContext, useId, useState } from 'react'
+import { Confirmation } from '../model/confirmation.js'
 
 export default function TagInput({ label, name, value, onChange, required = false }) {
   const id = useId()
+  const confirm = useContext(Confirmation)
   const [text, setText] = useState('')
   const [notice, setNotice] = useState('')
   const tags = value[name] ?? []
@@ -23,7 +25,12 @@ export default function TagInput({ label, name, value, onChange, required = fals
       <div className="admin-tags">
         {tags.map((tag, index) => (
           <button type="button" key={index} aria-label={'Remove ' + tag}
-            onClick={() => onChange({ ...value, [name]: tags.filter((_, i) => i !== index) })}>
+            onClick={() => confirm({
+              title: 'Delete item?',
+              message: `Remove ?${tag}?? Save the section to apply this change.`,
+              action: 'Delete',
+              confirm: () => onChange({ ...value, [name]: tags.filter((_, i) => i !== index) }),
+            })}>
             {tag} ×
           </button>
         ))}

@@ -8,7 +8,7 @@ This document covers the professional journey, roles, technical skills, projects
 - **Current company:** Scalian Group India (after it acquired Yucca IT Solutions)
 - **Career start:** 2022, as a Trainee Software Engineer at Yucca IT Solutions
 - **Experience:** Since 2022, with 10 to 20 projects delivered
-- **Core areas:** .NET development, React, Machine Learning, Deep Learning, Computer Vision, RAG systems, Agentic AI, Cloud (AWS and Azure)
+- **Core areas:** FastAPI development, React, Machine Learning, Deep Learning, Computer Vision, RAG systems, Agentic AI, Cloud (AWS and Azure)
 - **Featured project:** Product Image Tagging Application, with a vision model trained on AWS SageMaker
 - **Current interests:** Artificial Intelligence (AI), Machine Learning (ML) and Natural Language Processing (NLP)
  
@@ -50,7 +50,7 @@ Leading a team means combining technical skill with communication, planning and 
  
 Arun has worked on roughly 10 to 20 projects during his career. They cover several kinds of work:
  
-- **.NET web applications:** Building and maintaining web applications on the Microsoft .NET platform.
+- **FastAPI web applications:** Building and maintaining web applications with FastAPI.
 - **React applications:** Building modern, interactive front-end user interfaces with React.
 - **Computer vision:** Building a Product Image Tagging Application with a vision model trained on AWS SageMaker.
 - **Deep learning projects:** Building and training neural network models with PyTorch and PyTorch Lightning.

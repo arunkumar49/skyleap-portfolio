@@ -4,7 +4,7 @@ from sky_leap.domain.exceptions import PortfolioNotFoundError
 from sky_leap.domain.interfaces.infrastructure.portfolio_repository_interface import (
     PortfolioRepositoryInterface,
 )
-from sky_leap.domain.models.portfolio import PortfolioProfile
+from sky_leap.domain.models.portfolio import PortfolioProfile, PortfolioSection, Section
 
 
 class PortfolioService:
@@ -17,3 +17,10 @@ class PortfolioService:
         if portfolio is None:
             raise PortfolioNotFoundError()
         return portfolio
+
+    def get_section(self, section: Section) -> PortfolioSection:
+        result = self.repo.get_section(self.owner_id, section)
+        if result is None:
+            raise PortfolioNotFoundError()
+        data, _ = result
+        return data

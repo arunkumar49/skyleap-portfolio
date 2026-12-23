@@ -13,12 +13,13 @@ from sky_leap.domain.exceptions import (
     OwnerAlreadyExistsError,
     OwnerNotFoundError,
     PortfolioUnavailableError,
+    PortfolioVersionConflictError,
+)
+from sky_leap.domain.interfaces.infrastructure.admin_repository_interface import (
+    AdminRepositoryInterface,
 )
 from sky_leap.domain.interfaces.infrastructure.owner_repository_interface import (
     OwnerRepositoryInterface,
-)
-from sky_leap.domain.interfaces.infrastructure.portfolio_repository_interface import (
-    PortfolioRepositoryInterface,
 )
 from sky_leap.domain.models.owner import (
     Education,
@@ -31,7 +32,8 @@ from sky_leap.domain.models.owner import (
     SkillCategory,
     WritingPost,
 )
-from sky_leap.domain.models.portfolio import PortfolioProfile
+from sky_leap.domain.models.portfolio import PortfolioProfile, PortfolioSection, Section
+from sky_leap.schema.admin import SECTION_ADAPTERS
 
 
 def _to_owner(item: dict) -> Owner:
@@ -127,11 +129,67 @@ _portfolio = TypeAdapter(PortfolioProfile)
 _sections = {field.name for field in fields(PortfolioProfile)}
 
 
-class DynamoDb(OwnerRepositoryInterface, PortfolioRepositoryInterface):
+class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface):
 
     def __init__(self, resource: ServiceResource, table_name: str) -> None:
         self.db = resource
         self.table_name = table_name
+
+    def get_section(self, user_id: UUID, section: Section) -> tuple[PortfolioSection, int] | None:
+        section = Section(section)
+        adapter = SECTION_ADAPTERS[section]
+        try:
+            table = self.db.Table(self.table_name)  # type: ignore
+            response = table.get_item(
+                Key={"id": str(user_id), "section": section.value},
+                ConsistentRead=True,
+            )
+        except (BotoCoreError, ClientError) as exc:
+            raise PortfolioUnavailableError() from exc
+
+        item = response.get("Item")
+        if item is None:
+            return None
+        try:
+            version = int(item.get("version", 0))
+            return adapter.validate_python(item.get("data")), version
+        except (ValueError, InvalidEmailError, InvalidProfileError) as exc:
+            raise InvalidPortfolioError() from exc
+
+    def save_section(
+        self, user_id: UUID, section: Section, data: PortfolioSection, expected_version: int | None
+    ) -> int:
+        version = (expected_version or 0) + 1
+        names = {"#data": "data", "#version": "version"}
+        values = {
+            ":data": SECTION_ADAPTERS[section].dump_python(data, mode="json"),
+            ":version": version,
+        }
+        if expected_version is None:
+            names["#id"] = "id"
+            condition = "attribute_not_exists(#id)"
+        elif expected_version == 0:
+            names["#id"] = "id"
+            condition = "attribute_exists(#id) AND attribute_not_exists(#version)"
+        else:
+            condition = "#version = :expected"
+            values[":expected"] = expected_version
+        try:
+            table = self.db.Table(self.table_name)  # type: ignore
+            table.update_item(
+                Key={"id": str(user_id), "section": section.value},
+                UpdateExpression="SET #data = :data, #version = :version",
+                ConditionExpression=condition,
+                ExpressionAttributeNames=names,
+                ExpressionAttributeValues=values,
+            )
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                raise PortfolioVersionConflictError() from exc
+            raise PortfolioUnavailableError() from exc
+        except BotoCoreError as exc:
+            raise PortfolioUnavailableError() from exc
+        return version
 
     def get_portfolio(self, owner_id: UUID) -> PortfolioProfile | None:
         table = self.db.Table(self.table_name)  # type: ignore

@@ -6,13 +6,13 @@ import './SiteFooter.css'
 
 export default function SiteFooter() {
   const year = new Date().getFullYear()
-  const { profile: owner } = useOwnerProfile()
+  const { profile: owner, sections } = useOwnerProfile()
 
   return (
     <footer className="site-footer">
       <div className="container site-footer__inner">
         <span className="site-footer__credit">
-          Built by {owner?.name ?? profile.name}
+          Built by {owner.name ?? (sections.hero?.status === 'missing' ? profile.name : 'Portfolio')}
           {owner?.locationShort && ` · ${owner.locationShort}`} · © {year}
         </span>
         <div className="site-footer__links">
@@ -21,12 +21,12 @@ export default function SiteFooter() {
               {item.label}
             </Link>
           ))}
-          {owner?.links.linkedin && (
+          {owner.links?.linkedin && (
             <a href={owner.links.linkedin} target="_blank" rel="noreferrer">
               LinkedIn ↗
             </a>
           )}
-          {owner?.links.github && (
+          {owner.links?.github && (
             <a href={owner.links.github} target="_blank" rel="noreferrer">
               GitHub ↗
             </a>

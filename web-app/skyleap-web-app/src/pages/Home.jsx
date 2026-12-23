@@ -8,9 +8,12 @@ import './Home.css'
 
 export default function Home() {
   const intro = profile.heroIntro
-  const { profile: owner } = useOwnerProfile()
+  const { profile: owner, sections } = useOwnerProfile()
 
-  const email = owner?.email ?? profile.email
+  const heroMissing = sections.hero?.status === 'missing'
+  const contactMissing = sections.contact?.status === 'missing'
+  const email = owner.email ?? (contactMissing ? profile.email : null)
+  const availability = owner.openTo ?? (contactMissing ? profile.status : null)
 
   return (
     <div className="home">
@@ -18,20 +21,20 @@ export default function Home() {
         <div className="home-hero__top">
           <div className="home-hero__meta">
             <code className="home-hero__snippet">{profile.snippet}</code>
-            <span className="status-pill">
+            {availability && <span className="status-pill">
               <span className="status-dot" aria-hidden="true" />
-              {owner?.openTo ?? profile.status}
-              {owner?.locationShort && ` · ${owner.locationShort}`}
-            </span>
+              {availability}
+              {owner.locationShort && ` · ${owner.locationShort}`}
+            </span>}
           </div>
-          <h1 className="home-hero__name">{owner?.name ?? profile.name}</h1>
+          <h1 className="home-hero__name">{owner.name ?? (heroMissing ? profile.name : 'Portfolio')}</h1>
         </div>
 
         <div className="home-hero__body">
           <div className="home-hero__copy">
-            <p className="home-hero__role">{owner?.role ?? profile.role}</p>
+            <p className="home-hero__role">{owner.role ?? (heroMissing ? profile.role : null)}</p>
             <p className="home-hero__intro">
-              {owner?.headline ?? (
+              {owner.headline ?? (heroMissing && (
                 <>
                   {intro.before}
                   <strong>{intro.highlight1}</strong>
@@ -39,7 +42,7 @@ export default function Home() {
                   <strong>{intro.highlight2}</strong>
                   {intro.after}
                 </>
-              )}
+              ))}
             </p>
             <div className="button-row">
               <Link to="/projects" className="btn btn--primary">
@@ -75,9 +78,9 @@ export default function Home() {
             <Link to="/contact" className="btn home-cta__btn">
               Start a conversation <span aria-hidden="true">→</span>
             </Link>
-            <CopyEmailButton email={email} className="home-cta__copy-btn">
+            {email && <CopyEmailButton email={email} className="home-cta__copy-btn">
               Copy {email}
-            </CopyEmailButton>
+            </CopyEmailButton>}
           </div>
         </div>
       </section>

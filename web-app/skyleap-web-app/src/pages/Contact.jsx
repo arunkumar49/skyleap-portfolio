@@ -48,12 +48,14 @@ export default function Contact() {
 }
 
 function ContactContent({ user }) {
-  // owner is null while loading and after an error; its rows are then hidden.
-  const { profile: owner } = useOwnerProfile()
-  const firstName = owner?.firstName ?? profile.name.split(' ')[0]
-  const recipient = owner?.email ?? profile.email
-  const linkedin = owner?.links.linkedin
-  const github = owner?.links.github
+  const { profile: owner, sections } = useOwnerProfile()
+  const firstName = owner.firstName ?? (sections.hero?.status === 'missing' ? profile.name.split(' ')[0] : 'there')
+  const contactMissing = sections.contact?.status === 'missing'
+  const recipient = owner.email ?? (contactMissing ? profile.email : null)
+  const topics = owner.topics ?? (contactMissing ? contactTopics : [])
+  const availability = owner.openTo ?? (contactMissing ? profile.status : null)
+  const linkedin = owner.links?.linkedin
+  const github = owner.links?.github
 
   return (
     <>
@@ -72,14 +74,14 @@ function ContactContent({ user }) {
 
       <section className="container contact-body">
         <dl className="contact-info">
-          <div className="contact-info__row">
+          {availability && <div className="contact-info__row">
             <dt>Status</dt>
             <dd className="contact-info__status">
               <span className="status-dot" aria-hidden="true" />
-              {owner?.openTo ?? profile.status}
+              {availability}
             </dd>
-          </div>
-          <div className="contact-info__row">
+          </div>}
+          {recipient && <div className="contact-info__row">
             <dt>Email</dt>
             <dd className="contact-info__email">
               <a href={`mailto:${recipient}`}>{recipient}</a>
@@ -87,8 +89,8 @@ function ContactContent({ user }) {
                 Copy email
               </CopyEmailButton>
             </dd>
-          </div>
-          {owner?.location && (
+          </div>}
+          {owner.location && (
             <div className="contact-info__row">
               <dt>Location</dt>
               <dd>
@@ -119,15 +121,18 @@ function ContactContent({ user }) {
               </dd>
             </div>
           )}
-          <div className="contact-info__row contact-info__row--last">
+          {topics.length > 0 && <div className="contact-info__row contact-info__row--last">
             <dt>Good topics</dt>
             <dd className="contact-info__topics">
-              <TagList items={contactTopics} />
+              <TagList items={topics} />
             </dd>
-          </div>
+          </div>}
         </dl>
 
-        <form className="contact-form" onSubmit={(event) => handleSubmit(event, user, recipient)}>
+        <form className="contact-form" onSubmit={(event) => {
+          if (recipient) handleSubmit(event, user, recipient)
+          else event.preventDefault()
+        }}>
           <div className="contact-form__pair">
             <div className="field">
               <label htmlFor="c-name">Name</label>
@@ -163,7 +168,7 @@ function ContactContent({ user }) {
           </div>
           <div className="contact-form__footer">
             <span className="contact-form__note">All fields are required. Sending opens your email app.</span>
-            <button type="submit" className="btn btn--primary">
+            <button type="submit" className="btn btn--primary" disabled={!recipient}>
               Send message
             </button>
           </div>

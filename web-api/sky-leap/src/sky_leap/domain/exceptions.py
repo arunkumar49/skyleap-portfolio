@@ -52,3 +52,7 @@ class InvalidPortfolioError(DomainError):
 
 class PortfolioUnavailableError(DomainError):
     """The portfolio could not be read from storage."""
+
+
+class PortfolioVersionConflictError(DomainError):
+    """The section changed since it was loaded."""
