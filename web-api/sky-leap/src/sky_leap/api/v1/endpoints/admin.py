@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 
 from sky_leap.api.dependencies import get_admin_service
+from sky_leap.auth import require_admin
 from sky_leap.domain.exceptions import (
     InvalidPortfolioError,
     PortfolioNotFoundError,
@@ -13,8 +14,16 @@ from sky_leap.domain.exceptions import (
 from sky_leap.domain.models.portfolio import PortfolioSection, Section
 from sky_leap.services.admin_service import AdminService
 
-router = APIRouter(prefix="/admin/portfolio", tags=["admin"])
+router = APIRouter(
+    prefix="/admin/portfolio", tags=["admin"], dependencies=[Depends(require_admin)]
+)
 AdminServiceDep = Annotated[AdminService, Depends(get_admin_service)]
+
+
+@router.get("/access")
+def get_admin_access(response: Response) -> dict[str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"allowed": True}
 
 
 @router.get("/{section}")

@@ -6,6 +6,7 @@ import {
   signIn, signInWithRedirect, signOut, signUp,
 } from 'aws-amplify/auth'
 import 'aws-amplify/auth/enable-oauth-listener'
+import { HttpError, requestJson } from '../../shared/lib/http.js'
 
 const userPoolId = import.meta.env.VITE_COGNITO_USER_POOL_ID
 const userPoolClientId = import.meta.env.VITE_COGNITO_CLIENT_ID
@@ -18,6 +19,7 @@ const listeners = new Set()
 let session = { user: null, loading: configured, error: '' }
 let refreshTimer
 let revision = 0
+let signingOut = false
 
 function subscribe(listener) {
   listeners.add(listener)
@@ -36,7 +38,7 @@ function publish(user, error = '') {
 }
 
 export async function restoreSession() {
-  if (!configured) return null
+  if (!configured || signingOut) return null
   const current = ++revision
   try {
     const { tokens } = await fetchAuthSession()
@@ -51,7 +53,22 @@ export async function restoreSession() {
       name: claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(' '),
       email: claims.email || '',
       verified: claims.email_verified === true,
+      isAdmin: false,
     }
+    if (session.user && session.user.id !== user.id) {
+      session = { user: null, loading: true, error: '' }
+      listeners.forEach((listener) => listener())
+    }
+    try {
+      const { data } = await requestJson('/admin/portfolio/access', {
+        signal: AbortSignal.timeout(5000),
+        headers: { Authorization: 'Bearer ' + tokens.accessToken.toString() },
+      })
+      user.isAdmin = data.allowed === true
+    } catch {
+      // Sign-in remains valid if the API denies access or cannot verify the role.
+    }
+    if (current !== revision) return session.user
     publish(user)
     const expires = tokens.accessToken.payload.exp * 1000
     refreshTimer = setTimeout(restoreSession, Math.max(10000, expires - Date.now() + 1000))
@@ -149,7 +166,30 @@ export async function verifyCode(username, step, code) {
   return null
 }
 
+export async function getAdminHeaders() {
+  const user = session.user
+  if (!user?.isAdmin) throw new HttpError(403, '/admin/portfolio/access')
+  const { tokens } = await fetchAuthSession()
+  if (!session.user?.isAdmin || session.user.id !== user.id || tokens?.accessToken?.payload.sub !== user.id) {
+    throw new HttpError(401, '/admin/portfolio/access')
+  }
+  return { Authorization: 'Bearer ' + tokens.accessToken.toString() }
+}
+
+export function clearAdminAccess() {
+  if (session.user?.isAdmin) {
+    revision++
+    session = { ...session, user: { ...session.user, isAdmin: false } }
+    listeners.forEach((listener) => listener())
+  }
+}
+
 export async function endSession() {
-  await signOut()
+  signingOut = true
   publish(null)
+  try {
+    await signOut()
+  } finally {
+    signingOut = false
+  }
 }

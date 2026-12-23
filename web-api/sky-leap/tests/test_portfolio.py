@@ -254,5 +254,5 @@ def test_public_section_does_not_accept_writes(portfolio_api):
     assert client.put("/portfolio/projects", json={"projects": []}).status_code == 405
     assert (
         client.put("/admin/portfolio/projects", json={"projects": []}).status_code
-        == 404
+        == 401
     )
