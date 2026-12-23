@@ -7,15 +7,15 @@ import { navItems } from './navItems.js'
 import './SiteHeader.css'
 
 export default function SiteHeader() {
-  const { profile: owner } = useOwnerProfile()
+  const { profile: owner, sections } = useOwnerProfile()
   return (
     <header className="site-header">
       <nav aria-label="Primary" className="container site-header__nav">
         <Link to="/" className="site-header__brand">
           <span className="site-header__monogram" aria-hidden="true">
-            {owner?.initials ?? profile.initials}
+            {owner.initials ?? (sections.hero?.status === 'missing' ? profile.initials : 'P')}
           </span>
-          <span className="site-header__name">{owner?.name ?? profile.name}</span>
+          <span className="site-header__name">{owner.name ?? (sections.hero?.status === 'missing' ? profile.name : 'Portfolio')}</span>
         </Link>
         <div className="site-header__links">
           {navItems.map((item) => (

@@ -52,7 +52,7 @@ function LayersVisual() {
       <div className="pv-divider" />
       <div className="pv-row">
         <span className="pv-label">api</span>
-        <Box kind="solid">.NET · C#</Box>
+        <Box kind="solid">FastAPI · Python</Box>
         <Arrow />
         <Box kind="strong">services</Box>
         <Arrow />

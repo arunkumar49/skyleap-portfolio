@@ -2,7 +2,7 @@ import FormField, { Entries } from '../components/FormField.jsx'
 
 export default function WritingForm({ value, onChange }) {
   return (
-    <Entries label="Article" items={value} onChange={onChange} empty={{ title: '', category: '', date: '', summary: '', url: '' }}>
+    <Entries label="Article" items={value} onChange={onChange} createId empty={{ title: '', category: '', date: '', summary: '', url: '' }}>
       {(value, onChange) => (
         <>
           <FormField value={value} onChange={onChange} name="title" label="Title" />

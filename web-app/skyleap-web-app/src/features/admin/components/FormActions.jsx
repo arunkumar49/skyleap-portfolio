@@ -1,13 +1,14 @@
-export default function FormActions({ dirty, checked, onCancel }) {
+export default function FormActions({ dirty, isNew, saving, notice, onCancel }) {
   return (
     <div className="admin-actions">
       <p role="status">
         {dirty && <span className="status-dot" />}
-        {checked ? 'Validation passed. Changes are unsaved until the API is connected.'
-          : dirty ? 'Unsaved changes' : 'No changes'}
+        {notice ?? (dirty ? 'Unsaved changes' : isNew ? 'Section has not been created yet.' : 'No changes')}
       </p>
-      <button className="btn btn--outline" type="button" disabled={!dirty} onClick={onCancel}>Cancel</button>
-      <button className="btn btn--primary" type="submit" disabled={!dirty}>Save changes</button>
+      <button className="btn btn--outline" type="button" disabled={!dirty || saving}
+        onClick={onCancel}>Cancel</button>
+      <button className="btn btn--primary" type="submit"
+        disabled={(!dirty && !isNew) || saving}>Save changes</button>
     </div>
   )
 }

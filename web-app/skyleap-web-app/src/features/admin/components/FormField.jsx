@@ -1,4 +1,5 @@
-import { useId } from 'react'
+import { useContext, useId } from 'react'
+import { Confirmation } from '../model/confirmation.js'
 
 export default function FormField({ label, name, value, onChange, type = 'text', wide, optional, children, ...props }) {
   const id = useId()
@@ -29,10 +30,14 @@ export default function FormField({ label, name, value, onChange, type = 'text',
   )
 }
 
-export function Entries({ items, onChange, label, empty, children }) {
+export function Entries({ items, onChange, label, empty, createId, children }) {
+  const confirm = useContext(Confirmation)
+
   function add() {
     const rowKey = (items.at(-1)?.rowKey ?? -1) + 1
-    onChange([...items, { ...empty, rowKey }])
+    const item = { ...empty, rowKey }
+    if (createId) item.id = crypto.randomUUID()
+    onChange([...items, item])
   }
 
   return (
@@ -45,7 +50,12 @@ export function Entries({ items, onChange, label, empty, children }) {
             {children(item, (next) => onChange(items.map((row) => row === item ? next : row)))}
           </div>
           <button type="button" className="admin-remove" aria-label={'Remove ' + label + ' ' + (index + 1)}
-            onClick={() => onChange(items.filter((row) => row !== item))}>Remove</button>
+            onClick={() => confirm({
+              title: `Delete ${label.toLowerCase()}?`,
+              message: `Remove ${item.title || item.jobTitle || label + ' ' + (index + 1)}? Save the section to apply this change.`,
+              action: 'Delete',
+              confirm: () => onChange(items.filter((row) => row !== item)),
+            })}>Remove</button>
         </fieldset>
       ))}
       <button className="btn btn--outline" type="button" onClick={add}>+ Add {label.toLowerCase()}</button>

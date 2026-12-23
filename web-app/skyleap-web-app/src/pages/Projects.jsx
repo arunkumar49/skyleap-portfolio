@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import ProjectVisual from '../components/ProjectVisual.jsx'
 import { TagList } from '../components/Tag.jsx'
-import { projects, research } from '../content/site.js'
+import { projects as starterProjects, research as starterResearch } from '../content/site.js'
+import { SectionStatus, useOwnerProfile } from '../features/owner/index.js'
 import './Projects.css'
 
 const ALL = 'All'
@@ -12,8 +13,6 @@ function buildFilters(items) {
   for (const p of items) counts.set(p.category, (counts.get(p.category) ?? 0) + 1)
   return [{ label: ALL, count: items.length }, ...[...counts].map(([label, count]) => ({ label, count }))]
 }
-
-const filters = buildFilters(projects)
 
 function ProjectCard({ project, index }) {
   return (
@@ -41,7 +40,12 @@ function ProjectCard({ project, index }) {
 
 export default function Projects() {
   const [active, setActive] = useState(ALL)
-  const visible = active === ALL ? projects : projects.filter((p) => p.category === active)
+  const { profile, sections } = useOwnerProfile()
+  const projects = profile.projects ?? (sections.projects?.status === 'missing' ? starterProjects : null)
+  const research = profile.research ?? (sections.research?.status === 'missing' ? starterResearch : [])
+  const filters = projects ? buildFilters(projects) : []
+  const activeFilter = filters.some((filter) => filter.label === active) ? active : ALL
+  const visible = (projects ?? []).filter((project) => activeFilter === ALL || project.category === activeFilter)
 
   return (
     <>
@@ -61,7 +65,7 @@ export default function Projects() {
               key={f.label}
               type="button"
               className="filter-chip"
-              aria-pressed={active === f.label}
+              aria-pressed={activeFilter === f.label}
               onClick={() => setActive(f.label)}
             >
               {f.label} · {f.count}
@@ -71,17 +75,18 @@ export default function Projects() {
       </section>
 
       <section aria-label="Engineering projects" className="container projects-grid-section">
-        {visible.length > 0 ? (
+        {!projects ? <SectionStatus ids={['projects']} /> : visible.length > 0 ? (
           <div className="projects-grid">
             {visible.map((project) => (
               <ProjectCard key={project.id} project={project} index={projects.indexOf(project)} />
             ))}
           </div>
         ) : (
-          <p className="projects-empty">No projects in this category yet.</p>
+          <p className="projects-empty">No projects yet.</p>
         )}
       </section>
 
+      <div className="container"><SectionStatus ids={['research']} /></div>
       {research.length > 0 && (
         <section aria-labelledby="res-title" className="container research">
           <div className="research__head">

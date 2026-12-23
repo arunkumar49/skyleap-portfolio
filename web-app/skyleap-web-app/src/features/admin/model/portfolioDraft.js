@@ -54,3 +54,67 @@ export function createDraft(owner) {
     social: { linkedin: owner?.links.linkedin ?? '', github: owner?.links.github ?? '' },
   }
 }
+
+const collectionKeys = {
+  education: 'qualifications',
+  skills: 'categories',
+  projects: 'projects',
+  research: 'research',
+  writing: 'writing',
+}
+
+const apiFields = {
+  firstName: 'first_name',
+  lastName: 'last_name',
+  portraitUrl: 'portrait_url',
+  resumeUrl: 'resume_url',
+  focusAreas: 'focus_areas',
+  openTo: 'open_to',
+  history: 'experience_history',
+  jobTitle: 'job_title',
+  startDate: 'start_date',
+  endDate: 'end_date',
+  caseStudyUrl: 'case_study_url',
+}
+
+const formFields = Object.fromEntries(Object.entries(apiFields).map(([form, api]) => [api, form]))
+const optionalUrls = ['portrait_url', 'resume_url', 'case_study_url', 'linkedin', 'github']
+
+function mapFields(value, names) {
+  const pairs = Object.entries(value).filter(([key]) => key !== 'rowKey')
+  return Object.fromEntries(pairs.map(([key, item]) => [names[key] ?? key, item]))
+}
+
+export function fromSection(id, data) {
+  const collection = collectionKeys[id]
+  if (id === 'skills') return entries(data.categories.map(({ category, skills }) => ({ title: category, items: skills })))
+  if (collection) return entries(data[collection].map((item) => mapFields(item, formFields)))
+  const draft = mapFields(data, formFields)
+  if (id === 'experience') draft.history = entries(draft.history.map((row) => mapFields(row, formFields)))
+  return draft
+}
+
+function toRow(value) {
+  const row = mapFields(value, apiFields)
+  for (const key of optionalUrls) {
+    if (row[key] === '') row[key] = null
+  }
+  return row
+}
+
+export function toSection(id, draft) {
+  const collection = collectionKeys[id]
+  if (id === 'skills') return { categories: draft.map(({ title, items }) => ({ category: title, skills: items })) }
+  if (collection) {
+    return {
+      [collection]: draft.map((item) => {
+        const row = toRow(item)
+        if (id === 'projects' && row.visual !== 'flow') row.flow = null
+        return row
+      }),
+    }
+  }
+  const data = toRow(draft)
+  if (id === 'experience') data.experience_history = draft.history.map(toRow)
+  return data
+}

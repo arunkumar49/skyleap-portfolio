@@ -10,11 +10,11 @@ export const profile = {
   initials: 'AK',
   role: 'Senior Software Engineer',
   company: 'Scalian Group India',
-  email: 'test@skyleap.in',
+  email: 'arxx.kxxxr@skyleap.in',
   status: 'Open to collaborations',
   snippet: 'print("Hello, World!")',
   heroIntro: {
-    before: 'I build software from .NET and React applications to ',
+    before: 'I build software from FastAPI and React applications to ',
     highlight1: 'computer vision models',
     middle: ' and, right now, ',
     highlight2: 'RAG and agentic AI',
@@ -53,7 +53,7 @@ export const skillGroups = [
   },
   {
     title: 'Web & cloud',
-    items: ['.NET', 'C#', 'React', 'AWS', 'AWS SageMaker', 'Azure'],
+    items: ['FastAPI', 'Python', 'React', 'AWS', 'AWS SageMaker', 'Azure'],
   },
 ]
 
@@ -68,7 +68,7 @@ export const experience = [
     period: '~6 months in',
     role: 'Software Engineer',
     company: 'Yucca IT Solutions (later acquired by Scalian Group India)',
-    summary: 'Delivered projects across .NET, React, machine learning, computer vision and the cloud.',
+    summary: 'Delivered projects across FastAPI, React, machine learning, computer vision and the cloud.',
   },
   {
     period: '2022',
@@ -111,10 +111,10 @@ export const projects = [
   {
     id: 'web-applications',
     category: 'Web & backend',
-    title: '.NET and React applications',
+    title: 'FastAPI and React applications',
     summary:
-      'Web applications built and maintained on the Microsoft .NET platform with modern React front ends, deployed and run on AWS and Azure.',
-    tags: ['C#', '.NET', 'React', 'Azure'],
+      'Web applications built and maintained with FastAPI and modern React front ends, deployed and run on AWS and Azure.',
+    tags: ['Python', 'FastAPI', 'React', 'Azure'],
     visual: 'layers',
     caseStudyUrl: null,
   },
@@ -126,4 +126,4 @@ export const research = []
 // writing: [{ id, category, date, title, summary, url }]
 export const writing = []
 
-export const contactTopics = ['RAG & agentic AI', 'Computer vision', '.NET & React']
+export const contactTopics = ['RAG & agentic AI', 'Computer vision', 'FastAPI & React']
