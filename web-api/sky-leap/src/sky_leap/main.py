@@ -12,6 +12,7 @@ def _create_app() -> FastAPI:
     app.include_router(chat.router)
     app.include_router(owner.router)
     app.include_router(portfolio.router)
+    app.include_router(admin.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -33,10 +34,8 @@ def _create_app() -> FastAPI:
 
 
 def create_dev_app() -> FastAPI:
-    """Local preview only, until the admin routes have owner authorization."""
-    dev_app = _create_app()
-    dev_app.include_router(admin.router)
-    return dev_app
+    """Return the local application with the same authorization as production."""
+    return _create_app()
 
 
 app = _create_app()

@@ -32,9 +32,11 @@ PROJECT = {
 def admin_api(monkeypatch):
     monkeypatch.setenv("PINECONE_API_KEY", "test")
     monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
+    from sky_leap.auth import get_current_user
     from sky_leap.main import create_dev_app
 
     app = create_dev_app()
+    app.dependency_overrides[get_current_user] = lambda: {"cognito:groups": ["admins"]}
     resource = boto3.resource(
         "dynamodb",
         region_name="us-east-1",
@@ -212,13 +214,13 @@ def test_missing_owner_configuration(admin_api):
     assert client.get(PATH).status_code == 500
 
 
-def test_section_route_excluded_from_default_app(admin_api):
+def test_default_app_requires_authentication_for_admin_routes(admin_api):
     from sky_leap.main import app
 
     with TestClient(app) as client:
-        assert client.get(PATH).status_code == 404
-        assert client.put(PATH, json={"projects": []}).status_code == 404
-        assert "/admin/portfolio/{section}" not in app.openapi()["paths"]
+        assert client.get(PATH).status_code == 401
+        assert client.put(PATH, json={"projects": []}).status_code == 401
+        assert "/admin/portfolio/{section}" in app.openapi()["paths"]
 
 
 WRITE_CONDITIONS = {

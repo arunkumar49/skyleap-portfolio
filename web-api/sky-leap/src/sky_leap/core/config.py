@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     client_id: str = ""
     user_pool_id: str = ""
     jwks_url: str = ""
+    cognito_admin_group: str = Field(default="admin", min_length=1)
 
     model_config = SettingsConfigDict(
         env_file=".env",
