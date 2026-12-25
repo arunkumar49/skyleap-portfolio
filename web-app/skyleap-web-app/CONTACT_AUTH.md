@@ -1,6 +1,8 @@
 # Contact sign-in
 
-The Contact page uses AWS Amplify JS v6 with an existing Cognito user pool. The app renders the sign-in card locally. Social sign-in leaves the app briefly and returns to `/contact`. Email verification stays on the card.
+The Contact and Sign in pages use AWS Amplify JS v6 with an existing Cognito user pool. Guests can open `/signin` from the navbar, or sign in on the Contact page. Both pages render the same sign-in card locally. Successful sign-in or registration through the navbar returns the user to the original page. Direct visits to `/signin` return to Home. Social sign-in still uses `/contact` as the registered callback and then returns the navbar user to the original page using Amplify's custom OAuth state. Sign-in initiated on Contact stays on Contact.
+
+Email sign-out stays on the current page. Social sign-out temporarily stores the original page in session storage, uses the existing `/contact` logout callback, and then restores the saved page. The saved destination expires after five minutes and is removed when read. Protected routes continue to enforce authentication.
 
 ## Public configuration
 
@@ -28,9 +30,11 @@ Vite builds these values into public JavaScript. Keep provider secrets in Cognit
 Run `npm ci` then `npm run dev` from this directory. Restart Vite when configuration changes. Visit `http://localhost:5173/contact`.
 
 - Check light and dark themes, keyboard navigation, and the locked form.
-- Try each provider, including cancellation. Check that the callback returns to Contact.
+- Open `/signin` using the navbar and directly. Check the mobile layout and that the account avatar replaces the Sign in button after authentication.
+- Try each provider, including cancellation. Check that successful sign-in from the navbar returns to the original page (Home, Projects, About or Contact), and sign-in initiated on Contact stays there.
 - Use a test inbox for first registration and returning sign-in. Check a wrong code and retry. If confirmation requires another code, use the newest code.
 - Check prefilled fields, refresh, reopen the browser, and sign out from the header. Verified emails are read-only.
+- Sign out from Home, Projects, About and Contact using both email and social sessions. Check that each public page remains the current page after sign-out.
 - Run `npm run lint` and `npm run build`.
 
 No database migration is needed. The contact details remain public. The gate controls the UI and the form still opens a mail draft. There is no delivery confirmation or server-side access control for contact messages in this change.

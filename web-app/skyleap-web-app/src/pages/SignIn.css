@@ -1,0 +1,6 @@
+.signin-page {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding-block: clamp(24px, 5vh, 64px);
+}

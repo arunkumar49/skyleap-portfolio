@@ -1,4 +1,4 @@
-import { Link, NavLink } from 'react-router'
+import { Link, NavLink, useLocation } from 'react-router'
 import { profile } from '../../content/site.js'
 import { useOwnerProfile } from '../../features/owner/index.js'
 import { useSession } from '../../features/auth/session.js'
@@ -10,6 +10,8 @@ import './SiteHeader.css'
 export default function SiteHeader() {
   const { profile: owner, sections } = useOwnerProfile()
   const session = useSession()
+  const { pathname, search, hash, state } = useLocation()
+  const returnTo = pathname === '/signin' ? state?.returnTo : pathname + search + hash
   return (
     <header className="site-header">
       <nav aria-label="Primary" className="container site-header__nav">
@@ -29,7 +31,11 @@ export default function SiteHeader() {
             <NavLink to="/admin" className="site-header__link">Admin</NavLink>
           )}
           <ThemeToggle />
-          <UserMenu />
+          {session.user ? (
+            <UserMenu />
+          ) : !session.loading && (
+            <Link to="/signin" state={{ returnTo }} className="btn btn--primary site-header__signin">Sign in</Link>
+          )}
         </div>
       </nav>
     </header>
