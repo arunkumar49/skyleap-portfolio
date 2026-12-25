@@ -6,6 +6,7 @@ import Contact from './pages/Contact.jsx'
 import Home from './pages/Home.jsx'
 import NotFound from './pages/NotFound.jsx'
 import Projects from './pages/Projects.jsx'
+import SignIn from './pages/SignIn.jsx'
 import { useSession } from './features/auth/session.js'
 
 const Admin = lazy(() => import('./pages/Admin.jsx'))
@@ -25,6 +26,7 @@ export default function App() {
         <Route path="projects" element={<Projects />} />
         <Route path="about" element={<About />} />
         <Route path="contact" element={<Contact />} />
+        <Route path="signin" element={<SignIn />} />
         <Route path="admin" element={<AdminRoute />} />
         <Route path="*" element={<NotFound />} />
       </Route>

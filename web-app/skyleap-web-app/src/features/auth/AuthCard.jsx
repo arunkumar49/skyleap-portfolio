@@ -18,7 +18,11 @@ function errorMessage(error) {
   return 'Couldn’t complete sign-in. Check your connection and try again.'
 }
 
-export default function AuthCard({ loading, error }) {
+export default function AuthCard({
+  loading, error, returnTo,
+  title = 'Let’s connect',
+  description = 'Sign in to send me a message and start a conversation.',
+}) {
   const [email, setEmail] = useState('')
   const [step, setStep] = useState(null)
   const [pending, setPending] = useState('')
@@ -43,7 +47,7 @@ export default function AuthCard({ loading, error }) {
     setNotice('')
     try {
       if (provider !== 'Email') {
-        await continueWith(provider)
+        await continueWith(provider, returnTo)
         return
       }
       const address = email.trim()
@@ -81,9 +85,9 @@ export default function AuthCard({ loading, error }) {
           <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14.5v2" />
         </svg>
       </span>
-      <h1 id="auth-title" tabIndex={-1}>{step ? 'Check your email' : 'Let’s connect'}</h1>
+      <h1 id="auth-title" tabIndex={-1}>{step ? 'Check your email' : title}</h1>
       <p className="auth-intro">
-        {step ? notice || `Enter the code we sent to ${email}.` : 'Sign in to send me a message and start a conversation.'}
+        {step ? notice || `Enter the code we sent to ${email}.` : description}
       </p>
       {!step && (
         <>

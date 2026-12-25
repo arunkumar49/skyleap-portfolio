@@ -58,12 +58,22 @@
   gap: clamp(16px, 3vw, 28px);
 }
 
+.site-header__signin {
+  height: 44px;
+  padding-inline: 16px;
+}
+
 @media (max-width: 480px) {
-  .site-header__links:has(a[href="/admin"]) {
+  .site-header__links {
     flex-wrap: wrap;
     width: 100%;
     justify-content: space-between;
     gap: 0 6px;
+  }
+
+  .site-header__signin {
+    padding-inline: 10px;
+    font-size: 14px;
   }
 }
 

@@ -2,11 +2,12 @@ import { useSyncExternalStore } from 'react'
 import { Amplify } from 'aws-amplify'
 import { Hub } from 'aws-amplify/utils'
 import {
-  autoSignIn, confirmSignIn, confirmSignUp, fetchAuthSession, resendSignUpCode,
+  autoSignIn, confirmSignIn, confirmSignUp, fetchAuthSession, getCurrentUser, resendSignUpCode,
   signIn, signInWithRedirect, signOut, signUp,
 } from 'aws-amplify/auth'
 import 'aws-amplify/auth/enable-oauth-listener'
 import { HttpError, requestJson } from '../../shared/lib/http.js'
+import { getReturnPath, saveSignOutReturnPath, takeSignOutReturnPath } from './returnPath.js'
 
 const userPoolId = import.meta.env.VITE_COGNITO_USER_POOL_ID
 const userPoolClientId = import.meta.env.VITE_COGNITO_CLIENT_ID
@@ -80,7 +81,16 @@ export async function restoreSession() {
 }
 
 if (configured) {
+  const signOutReturnTo = takeSignOutReturnPath()
+  if (window.location.href === callback && signOutReturnTo && signOutReturnTo !== '/contact') {
+    window.location.replace(signOutReturnTo)
+  }
+
   Hub.listen('auth', ({ payload }) => {
+    if (payload.event === 'customOAuthState') {
+      const returnTo = getReturnPath(payload.data)
+      if (returnTo && returnTo !== '/contact') window.location.replace(returnTo)
+    }
     if (payload.event === 'signedIn') restoreSession()
     if (payload.event === 'signedOut') publish(null)
     if (payload.event === 'signInWithRedirect_failure') {
@@ -109,7 +119,10 @@ if (configured) {
     if (!event.key || event.key.endsWith('.LastAuthUser')) restoreSession()
   })
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) restoreSession()
+    if (event.persisted) {
+      takeSignOutReturnPath()
+      restoreSession()
+    }
   })
   window.addEventListener('focus', () => {
     if (session.user) restoreSession()
@@ -120,9 +133,12 @@ function requireConfiguration() {
   if (!configured) throw new Error('AuthNotConfigured')
 }
 
-export function continueWith(provider) {
+export function continueWith(provider, returnTo) {
   requireConfiguration()
-  return signInWithRedirect({ provider: provider === 'Microsoft' ? { custom: microsoft } : provider })
+  return signInWithRedirect({
+    provider: provider === 'Microsoft' ? { custom: microsoft } : provider,
+    customState: getReturnPath(returnTo) ?? undefined,
+  })
 }
 
 const emailOptions = { authFlowType: 'USER_AUTH', preferredChallenge: 'EMAIL_OTP' }
@@ -185,10 +201,19 @@ export function clearAdminAccess() {
 }
 
 export async function endSession() {
+  const { pathname, search, hash } = window.location
+  const returnTo = pathname + search + hash
   signingOut = true
   publish(null)
   try {
+    takeSignOutReturnPath()
+    const currentUser = await getCurrentUser().catch(() => null)
+    // Hosted UI sessions do not expose signInDetails.
+    if (currentUser && !currentUser.signInDetails) saveSignOutReturnPath(returnTo)
     await signOut()
+  } catch (error) {
+    takeSignOutReturnPath()
+    throw error
   } finally {
     signingOut = false
   }
