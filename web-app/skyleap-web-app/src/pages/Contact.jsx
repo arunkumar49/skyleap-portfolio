@@ -1,26 +1,26 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AuthCard from '../features/auth/AuthCard.jsx'
-import { restoreSession, useSession } from '../features/auth/session.js'
+import { useSession } from '../features/auth/session.js'
+import ChatPanel from '../features/chat/ChatPanel.jsx'
 import CopyEmailButton from '../components/CopyEmailButton.jsx'
 import { TagList } from '../components/Tag.jsx'
 import { contactTopics, profile } from '../content/site.js'
 import { useOwnerProfile } from '../features/owner/index.js'
 import './Contact.css'
 
-async function handleSubmit(event, user, recipient) {
-  event.preventDefault()
-  if (!user) return
-  const data = new FormData(event.currentTarget)
-  const current = await restoreSession()
-  if (!current || current.id !== user.id) return
-  const name = data.get('name').trim()
-  const email = data.get('email').trim()
-  const subject = data.get('subject').trim()
-  const message = data.get('message').trim()
-
-  const body = `${message}\n\n— ${name} (${email})`
-  const href = `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
-  window.location.href = href
+function previewMessages() {
+  const date = new Date()
+  const examples = [
+    { text: 'Hi! Thanks for reaching out.', outgoing: false, minutesAgo: 5 },
+    { text: 'Hi Arun, I’d love to discuss a RAG project with you.', outgoing: true, minutesAgo: 2 },
+    { text: 'Sure, tell me a little more about it.', outgoing: false, minutesAgo: 1 },
+  ]
+  return examples.map(({ text, outgoing, minutesAgo }, index) => ({
+    id: `preview-${index}`,
+    text,
+    outgoing,
+    sentAt: new Date(date.getTime() - minutesAgo * 60_000).toISOString(),
+  }))
 }
 
 export default function Contact() {
@@ -49,7 +49,10 @@ export default function Contact() {
 
 function ContactContent({ user }) {
   const { profile: owner, sections } = useOwnerProfile()
-  const firstName = owner.firstName ?? (sections.hero?.status === 'missing' ? profile.name.split(' ')[0] : 'there')
+  const preview = import.meta.env.DEV
+  const [messages, setMessages] = useState(() => preview ? previewMessages() : [])
+  const name = owner.name ?? profile.name
+  const initials = owner.initials ?? profile.initials
   const contactMissing = sections.contact?.status === 'missing'
   const recipient = owner.email ?? (contactMissing ? profile.email : null)
   const topics = owner.topics ?? (contactMissing ? contactTopics : [])
@@ -57,9 +60,20 @@ function ContactContent({ user }) {
   const linkedin = owner.links?.linkedin
   const github = owner.links?.github
 
+  function sendPreviewMessage(text) {
+    if (!preview || !user) return
+    const sentAt = new Date().toISOString()
+    setMessages((previous) => [...previous, {
+      id: `preview-${previous.length}`,
+      text,
+      outgoing: true,
+      sentAt,
+    }])
+  }
+
   return (
-    <>
-      <section className="container contact-head">
+    <section className="container contact-body">
+      <div className="contact-sidebar">
         <div className="page-head">
           <div className="page-head__title-group">
             <span className="eyebrow">/contact</span>
@@ -70,9 +84,7 @@ function ContactContent({ user }) {
             message.
           </p>
         </div>
-      </section>
 
-      <section className="container contact-body">
         <dl className="contact-info">
           {availability && <div className="contact-info__row">
             <dt>Status</dt>
@@ -128,52 +140,16 @@ function ContactContent({ user }) {
             </dd>
           </div>}
         </dl>
+      </div>
 
-        <form className="contact-form" onSubmit={(event) => {
-          if (recipient) handleSubmit(event, user, recipient)
-          else event.preventDefault()
-        }}>
-          <div className="contact-form__pair">
-            <div className="field">
-              <label htmlFor="c-name">Name</label>
-              <input id="c-name" name="name" defaultValue={user?.name} type="text" autoComplete="name" placeholder="John Doe" required />
-            </div>
-            <div className="field">
-              <label htmlFor="c-email">Email</label>
-              <input
-                id="c-email"
-                name="email"
-                defaultValue={user?.email}
-                readOnly={Boolean(user?.verified && user.email)}
-                type="email"
-                autoComplete="email"
-                placeholder="john@example.com"
-                required
-              />
-            </div>
-          </div>
-          <div className="field">
-            <label htmlFor="c-subject">Subject</label>
-            <input id="c-subject" name="subject" type="text" placeholder="Collaboration on a RAG project" required />
-          </div>
-          <div className="field">
-            <label htmlFor="c-msg">Message</label>
-            <textarea
-              id="c-msg"
-              name="message"
-              rows="6"
-              placeholder={`Hello ${firstName}, I’d like to talk about…`}
-              required
-            />
-          </div>
-          <div className="contact-form__footer">
-            <span className="contact-form__note">All fields are required. Sending opens your email app.</span>
-            <button type="submit" className="btn btn--primary" disabled={!recipient}>
-              Send message
-            </button>
-          </div>
-        </form>
-      </section>
-    </>
+      <ChatPanel
+        name={name}
+        initials={initials}
+        messages={messages}
+        onSend={sendPreviewMessage}
+        disabled={!preview || !user}
+        notice={preview ? 'Preview · Messages are local to this page.' : 'Messaging is coming soon.'}
+      />
+    </section>
   )
 }

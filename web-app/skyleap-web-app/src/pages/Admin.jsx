@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link, useOutletContext } from 'react-router'
 import { getSection, saveSection } from '../features/admin/api/adminApi.js'
 import AdminTabs from '../features/admin/components/AdminTabs.jsx'
 import ConfirmDialog from '../features/admin/components/ConfirmDialog.jsx'
@@ -15,6 +16,7 @@ function loadedSection(id, { data, version }) {
 }
 
 export default function Admin() {
+  const { unreadCount } = useOutletContext()
   const [active, setActive] = useState('general')
   const [records, setRecords] = useState({})
   const [prompt, setPrompt] = useState(null)
@@ -87,9 +89,20 @@ export default function Admin() {
 
   return (
     <div className="container admin">
-      <div className="page-head__title-group">
-        <p className="eyebrow">/admin</p>
-        <h1 className="page-head__title">Portfolio management</h1>
+      <div className="page-head">
+        <div className="page-head__title-group">
+          <p className="eyebrow">/admin</p>
+          <h1 className="page-head__title">Portfolio management</h1>
+        </div>
+        <Link to="/admin/messages" className="btn btn--primary"
+          aria-label={unreadCount > 0 ? `Messages, ${unreadCount} unread conversations` : undefined}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4.5A8.5 8.5 0 1 1 21 11.5Z" />
+            <path d="M9 12h.01m3.5 0h.01M16 12h.01" strokeWidth="2.5" />
+          </svg>
+          Messages
+          {unreadCount > 0 && <span className="admin-messages-badge" aria-hidden="true">{unreadCount}</span>}
+        </Link>
       </div>
       <Confirmation.Provider value={setPrompt}>
         <div className="admin-editor">
