@@ -22,6 +22,16 @@ class ConversationSummary:
 
 
 @dataclass(frozen=True)
+class ConversationPage:
+    conversations: list[ConversationSummary]
+    next_cursor: str | None
+
+
+class InvalidConversationCursorError(Exception):
+    """The supplied cursor cannot identify an inbox page."""
+
+
+@dataclass(frozen=True)
 class ContactMessage:
     user_id: str
     sent_at: datetime

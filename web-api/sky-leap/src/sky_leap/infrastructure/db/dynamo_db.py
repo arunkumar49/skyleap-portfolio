@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import json
 from dataclasses import asdict, fields
 from datetime import datetime
 from uuid import UUID
@@ -28,7 +30,9 @@ from sky_leap.domain.interfaces.infrastructure.owner_repository_interface import
 )
 from sky_leap.domain.models.contact import (
     ContactMessage,
+    ConversationPage,
     ConversationSummary,
+    InvalidConversationCursorError,
     SenderRole,
 )
 from sky_leap.domain.models.owner import (
@@ -146,6 +150,53 @@ def _to_contact_message(item: dict) -> ContactMessage:
         message=item["message"],
         sender=SenderRole(item["sender"]),
     )
+
+
+_summary = TypeAdapter(ConversationSummary)
+
+
+def _to_summary(item: dict) -> ConversationSummary:
+    if (
+        item.get("sent_at") != ConversationSummary.sent_at
+        or item.get("inbox_pk") != ConversationSummary.inbox_pk
+    ):
+        raise ValueError("Unexpected inbox item")
+    name = item.get("user_name") or ""
+    if not isinstance(name, str):
+        raise TypeError("user_name")
+    summary = _summary.validate_python(
+        {**item, "user_name": name.strip() or item.get("user_id")}
+    )
+    if not summary.user_id or summary.unread_count < 0:
+        raise ValueError("Invalid conversation summary")
+    return summary
+
+
+def _encode_cursor(key: dict) -> str:
+    data = json.dumps(key, sort_keys=True, separators=(",", ":")).encode()
+    return base64.urlsafe_b64encode(data).decode()
+
+
+def _decode_cursor(cursor: str) -> dict:
+    if not cursor or len(cursor) > 4096:
+        raise InvalidConversationCursorError
+    try:
+        key = json.loads(base64.b64decode(cursor, altchars=b"-_", validate=True))
+        if (
+            not isinstance(key, dict)
+            or key.keys() != {"user_id", "sent_at", "inbox_pk", "last_message_at"}
+            or not all(isinstance(value, str) and value for value in key.values())
+            or key["sent_at"] != ConversationSummary.sent_at
+            or key["inbox_pk"] != ConversationSummary.inbox_pk
+            or len(key["user_id"].encode()) > 2048
+            or len(key["last_message_at"].encode()) > 1024
+            or _encode_cursor(key) != cursor
+        ):
+            raise InvalidConversationCursorError
+        datetime.fromisoformat(key["last_message_at"])
+    except (ValueError, RecursionError) as exc:
+        raise InvalidConversationCursorError from exc
+    return key
 
 
 _portfolio = TypeAdapter(PortfolioProfile)
@@ -406,8 +457,24 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
                 ],
             )
 
-    async def get_conversations(self, cursor: str | None, limit: int = 10) -> list[ConversationSummary]:
-        return await super().get_conversations(cursor, limit)
+    async def get_conversations(
+        self, cursor: str | None, limit: int = 10
+    ) -> ConversationPage:
+        params = {
+            "IndexName": "inbox-index",
+            "KeyConditionExpression": Key("inbox_pk").eq(ConversationSummary.inbox_pk),
+            "ScanIndexForward": False,
+            "Limit": limit,
+        }
+        if cursor is not None:
+            params["ExclusiveStartKey"] = _decode_cursor(cursor)
+        table = self.db.Table(self.table_name)  # type: ignore
+        page = await asyncio.to_thread(table.query, **params)
+        last_key = page.get("LastEvaluatedKey")
+        return ConversationPage(
+            conversations=[_to_summary(item) for item in page["Items"]],
+            next_cursor=_encode_cursor(last_key) if last_key else None,
+        )
 
     async def mark_as_read(self, user_id: str) -> None:
         return await super().mark_as_read(user_id)

@@ -200,10 +200,28 @@
   font-weight: 600;
 }
 
-.admin-messages__empty {
-  padding: 16px;
+.admin-messages__actions {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
   font-size: 14px;
   color: var(--muted);
+}
+
+.admin-messages__actions:empty {
+  display: none;
+}
+
+.admin-messages__actions .btn,
+.admin-messages__inbox-title .btn {
+  padding: 6px 12px;
+  min-height: 36px;
+  font-size: 13px;
+}
+
+.admin-messages__inbox-title span {
+  margin-right: auto;
 }
 
 .admin-messages__placeholder {

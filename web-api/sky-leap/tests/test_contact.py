@@ -1,3 +1,5 @@
+import base64
+import json
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -14,6 +16,7 @@ from sky_leap.main import create_dev_app
 
 PATH = "/contact/messages"
 ADMIN_PATH = "/admin/contact/messages/visitor"
+INBOX = "/admin/contact/conversations"
 TABLE = "test-messages"
 MESSAGE = {
     "user_id": "visitor",
@@ -59,7 +62,7 @@ def contact_api(monkeypatch):
         stub.assert_no_pending_responses()
 
 
-@pytest.mark.parametrize("path", [PATH, ADMIN_PATH])
+@pytest.mark.parametrize("path", [PATH, ADMIN_PATH, INBOX])
 def test_login_required(path):
     app = create_dev_app()
     app.dependency_overrides[get_settings] = lambda: Settings(pinecone_api_key="test")
@@ -229,6 +232,144 @@ def test_admin_reads_visitor_history(contact_api):
 def test_non_admin_denied(contact_api):
     client, _, _, _ = contact_api
     assert client.get(ADMIN_PATH).status_code == 403
+    assert client.get(INBOX).status_code == 403
+
+
+SUMMARY = {
+    "user_id": "visitor",
+    "user_name": "Rahul Kumar",
+    "last_message": "Hello",
+    "last_sender": "USER",
+    "last_message_at": "2026-12-27T10:30:00Z",
+    "unread_count": 3,
+}
+INDEX_KEYS = {"inbox_pk": "INBOX", "sent_at": "SUMMARY"}
+PAGE_KEY = {
+    **INDEX_KEYS,
+    "user_id": "visitor",
+    "last_message_at": SUMMARY["last_message_at"],
+}
+
+
+def inbox_query(limit=10):
+    return {
+        "TableName": TABLE,
+        "IndexName": "inbox-index",
+        "KeyConditionExpression": Key("inbox_pk").eq("INBOX"),
+        "ScanIndexForward": False,
+        "Limit": limit,
+    }
+
+
+@pytest.fixture
+def inbox_api(contact_api):
+    client, stub, claims, _ = contact_api
+    claims["cognito:groups"] = ["admins"]
+    return client, stub
+
+
+def test_inbox_pagination(inbox_api):
+    client, stub = inbox_api
+    stub.add_response(
+        "query",
+        {
+            "Items": [stored({**SUMMARY, **INDEX_KEYS})],
+            "LastEvaluatedKey": stored(PAGE_KEY),
+        },
+        inbox_query(1),
+    )
+    response = client.get(INBOX, params={"limit": 1})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json()["conversations"] == [SUMMARY]
+    cursor = response.json()["next_cursor"]
+    assert cursor
+    older = {
+        **SUMMARY,
+        "user_id": "other",
+        "user_name": "Other",
+        "last_sender": "ADMIN",
+        "last_message_at": "2026-12-26T10:30:00Z",
+        "unread_count": 0,
+    }
+    stub.add_response(
+        "query",
+        {"Items": [stored({**older, **INDEX_KEYS})]},
+        {**inbox_query(1), "ExclusiveStartKey": PAGE_KEY},
+    )
+    response = client.get(INBOX, params={"cursor": cursor, "limit": 1})
+    assert response.json() == {"conversations": [older], "next_cursor": None}
+
+
+@pytest.mark.parametrize("params,limit", [({}, 10), ({"limit": 50}, 50)])
+def test_empty_inbox(inbox_api, params, limit):
+    client, stub = inbox_api
+    stub.add_response("query", {"Items": []}, inbox_query(limit))
+    assert client.get(INBOX, params=params).json() == {
+        "conversations": [],
+        "next_cursor": None,
+    }
+
+
+@pytest.mark.parametrize("limit", [0, -1, 51, "bad"])
+def test_inbox_rejects_invalid_limit(inbox_api, limit):
+    client, _ = inbox_api
+    assert client.get(INBOX, params={"limit": limit}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    "cursor",
+    [
+        "",
+        "%",
+        "x" * 4097,
+        {},
+        {**PAGE_KEY, "inbox_pk": "OTHER"},
+        {**PAGE_KEY, "user_id": 7},
+        {**PAGE_KEY, "last_message_at": "invalid"},
+        {**PAGE_KEY, "sent_at": "MESSAGE"},
+        {**PAGE_KEY, "extra": 1},
+    ],
+)
+def test_inbox_rejects_invalid_cursor(inbox_api, cursor):
+    client, _ = inbox_api
+    if isinstance(cursor, dict):
+        raw = json.dumps(cursor, sort_keys=True, separators=(",", ":")).encode()
+        cursor = base64.urlsafe_b64encode(raw).decode()
+    assert client.get(INBOX, params={"cursor": cursor}).status_code == 400
+
+
+def test_inbox_missing_name(inbox_api):
+    client, stub = inbox_api
+    item = {**SUMMARY, **INDEX_KEYS}
+    del item["user_name"]
+    stub.add_response("query", {"Items": [stored(item)]}, inbox_query())
+    assert client.get(INBOX).json()["conversations"][0]["user_name"] == "visitor"
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"last_sender": "UNKNOWN"},
+        {"unread_count": -1},
+        {"last_message_at": "invalid"},
+        {"sent_at": "unexpected"},
+    ],
+)
+def test_inbox_invalid_record(inbox_api, changes):
+    client, stub = inbox_api
+    stub.add_response(
+        "query",
+        {"Items": [stored({**SUMMARY, **INDEX_KEYS, **changes})]},
+        inbox_query(),
+    )
+    assert client.get(INBOX).status_code == 500
+
+
+def test_inbox_unavailable(inbox_api):
+    client, stub = inbox_api
+    stub.add_client_error("query", "InternalServerError", expected_params=inbox_query())
+    assert client.get(INBOX).status_code == 503
 
 
 def test_unavailable(contact_api):

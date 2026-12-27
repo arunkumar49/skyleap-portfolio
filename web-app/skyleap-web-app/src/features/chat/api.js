@@ -16,6 +16,13 @@ export async function sendMessage(message) {
   return data
 }
 
+export async function getConversations(cursor, signal) {
+  const path = '/admin/contact/conversations'
+  const params = new URLSearchParams({ limit: '10' })
+  if (cursor) params.set('cursor', cursor)
+  return getJson(path + '?' + params, { signal, headers: await getAuthHeaders(path, true) })
+}
+
 export async function getAdminMessages(userId, signal) {
   const path = '/admin/contact/messages/' + encodeURIComponent(userId)
   return getJson(path, { signal, headers: await getAuthHeaders(path, true) })

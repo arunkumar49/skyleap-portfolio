@@ -4,10 +4,6 @@ import ChatPanel from '../features/chat/ChatPanel.jsx'
 import { useMessages } from '../features/chat/useMessages.js'
 import './AdminMessages.css'
 
-function lastMessage(conversation) {
-  return conversation.messages.at(-1)
-}
-
 function formatTimestamp(sentAt, today) {
   const date = new Date(sentAt)
   return date.toDateString() === today
@@ -16,50 +12,19 @@ function formatTimestamp(sentAt, today) {
 }
 
 export default function AdminMessages() {
-  const preview = import.meta.env.DEV
-  const { conversations, setConversations, unreadCount } = useOutletContext()
+  const { conversations, unreadLabel, loading, error, hasMore, loadMore, refresh, retry } = useOutletContext()
   const [selectedId, setSelectedId] = useState(null)
-  const [userId, setUserId] = useState('')
-  const history = useMessages(userId, true)
   const [search, setSearch] = useState('')
   const [today] = useState(() => new Date().toDateString())
   const selected = conversations.find(({ id }) => id === selectedId)
+  const history = useMessages(selected?.id, true)
   const searchTerm = search.trim().toLowerCase()
-  const visible = conversations
-    .filter(({ name, email }) => `${name} ${email}`.toLowerCase().includes(searchTerm))
-    .sort((first, second) => lastMessage(second).sentAt.localeCompare(lastMessage(first).sentAt))
+  const visible = conversations.filter(({ name, id }) =>
+    (name + ' ' + id).toLowerCase().includes(searchTerm))
 
-  function lookup(event) {
-    event.preventDefault()
-    const id = event.currentTarget.elements.subject.value.trim()
-    if (!id) return
-    setSelectedId(null)
-    if (id === userId) history.retry()
-    else setUserId(id)
-  }
-
-  function selectConversation(id) {
-    setUserId('')
-    setSelectedId(id)
-    setConversations((previous) => previous.map((conversation) =>
-      conversation.id === id ? { ...conversation, unread: 0 } : conversation))
-  }
-
-  function reply(text) {
-    if (!preview || !selected) return
-    const sentAt = new Date().toISOString()
-    setConversations((previous) => previous.map((conversation) => {
-      if (conversation.id !== selectedId) return conversation
-      return {
-        ...conversation,
-        messages: [...conversation.messages, {
-          id: `${conversation.id}-${conversation.messages.length}`,
-          outgoing: true,
-          text,
-          sentAt,
-        }],
-      }
-    }))
+  function refreshInbox() {
+    refresh()
+    if (selected) history.retry()
   }
 
   return (
@@ -74,67 +39,66 @@ export default function AdminMessages() {
 
       <div className="admin-messages__workspace">
         <aside className="admin-messages__inbox" aria-label="Visitor conversations">
-          <form className="admin-messages__inbox-header" onSubmit={lookup}>
-            <label htmlFor="subject">Cognito user ID</label>
-            <div className="admin-messages__search">
-              <input id="subject" name="subject" placeholder="Enter a user's sub" required
-                pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}" title="Enter a Cognito UUID" />
+          <div className="admin-messages__inbox-header">
+            <div className="admin-messages__inbox-title">
+              <h2>Inbox</h2>
+              {conversations.length > 0 && <span>{unreadLabel} unread</span>}
+              <button type="button" className="btn btn--outline" onClick={refreshInbox} disabled={loading}>
+                Refresh
+              </button>
             </div>
-            <button className="btn btn--primary" type="submit">Open conversation</button>
-          </form>
-          {preview && <>
-            <div className="admin-messages__inbox-header">
-              <div className="admin-messages__inbox-title">
-                <h2>Preview inbox</h2>
-                <span>{unreadCount} unread</span>
-              </div>
-              <label className="admin-messages__search">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                  <circle cx="10.5" cy="10.5" r="6.5" />
-                  <path d="m16 16 4.5 4.5" />
-                </svg>
-                <input type="search" aria-label="Search conversations" placeholder="Search name or email" value={search}
-                  onChange={(event) => setSearch(event.target.value)} />
-              </label>
-            </div>
+            <label className="admin-messages__search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <circle cx="10.5" cy="10.5" r="6.5" />
+                <path d="m16 16 4.5 4.5" />
+              </svg>
+              <input type="search" aria-label="Search loaded conversations" placeholder="Search by name or user ID" value={search}
+                onChange={(event) => setSearch(event.target.value)} />
+            </label>
+          </div>
 
-            <ul className="admin-messages__list">
-              {visible.map((conversation) => {
-                const latest = lastMessage(conversation)
-                return (
-                  <li key={conversation.id}>
-                    <button type="button" className="admin-messages__conversation"
-                      aria-current={selectedId === conversation.id ? 'true' : undefined}
-                      onClick={() => selectConversation(conversation.id)}>
-                      <span className="admin-messages__avatar" aria-hidden="true">{conversation.initials}</span>
-                      <span className="admin-messages__summary">
-                        <span className="admin-messages__name">{conversation.name}</span>
-                        <span className="admin-messages__snippet">{latest.outgoing ? 'You: ' : ''}{latest.text}</span>
-                      </span>
-                      <span className="admin-messages__metadata">
-                        <time dateTime={latest.sentAt}>{formatTimestamp(latest.sentAt, today)}</time>
-                        {conversation.unread > 0 && <span className="admin-messages__unread" aria-label={`${conversation.unread} unread messages`}>{conversation.unread}</span>}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-            {visible.length === 0 && <p className="admin-messages__empty">{searchTerm ? 'No matching conversations.' : 'No conversations yet.'}</p>}
-          </>}
+          <ul className="admin-messages__list" aria-busy={loading}>
+            {visible.map((conversation) => (
+              <li key={conversation.id}>
+                <button type="button" className="admin-messages__conversation"
+                  aria-current={selectedId === conversation.id ? 'true' : undefined}
+                  onClick={() => setSelectedId(conversation.id)}>
+                  <span className="admin-messages__avatar" aria-hidden="true">{conversation.initials}</span>
+                  <span className="admin-messages__summary">
+                    <span className="admin-messages__name">{conversation.name}</span>
+                    <span className="admin-messages__snippet">{conversation.snippet}</span>
+                  </span>
+                  <span className="admin-messages__metadata">
+                    <time dateTime={conversation.sentAt}>{formatTimestamp(conversation.sentAt, today)}</time>
+                    {conversation.unread > 0 && <span className="admin-messages__unread"
+                      aria-label={conversation.unread + ' unread messages'}>{conversation.unread}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="admin-messages__actions" aria-live="polite">
+            {loading && <p>Loading conversations...</p>}
+            {error && <>
+              <p role="alert">{error}</p>
+              <button className="btn btn--outline" type="button" onClick={retry}>Retry</button>
+            </>}
+            {!loading && !error && visible.length === 0 && (
+              <p>{searchTerm ? 'No matches in loaded conversations.' : 'No conversations yet.'}</p>
+            )}
+            {!loading && !error && hasMore && (
+              <button className="btn btn--outline" type="button" onClick={loadMore}>Load more</button>
+            )}
+          </div>
         </aside>
 
-        {userId ? (
-          <ChatPanel key={userId} name={userId} initials="U" {...history}
+        {selected ? (
+          <ChatPanel key={selected.id} name={selected.name} initials={selected.initials} {...history}
             disabled notice="Read-only conversation" />
-        ) : selected ? (
-          <ChatPanel key={selected.id} name={selected.name} initials={selected.initials}
-            subtitle={selected.email} messages={selected.messages} onSend={reply}
-            placeholder="Write a reply…" disabled={!preview} notice="Preview · Replies are local to this page." />
         ) : (
           <section className="admin-messages__placeholder" aria-label="Conversation">
-            <h2>Open a conversation</h2>
-            <p>Enter a visitor's Cognito user ID to read their messages.</p>
+            <h2>Select a conversation</h2>
+            <p>Choose a visitor from the inbox to read their messages.</p>
           </section>
         )}
       </div>
