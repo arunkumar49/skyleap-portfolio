@@ -120,8 +120,7 @@ function ContactContent({ user }) {
         name={name}
         initials={initials}
         {...history}
-        disabled
-        notice="Read-only conversation"
+        disabled={!user || history.loading || Boolean(history.error)}
       />
     </section>
   )

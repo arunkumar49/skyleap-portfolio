@@ -1,3 +1,6 @@
+from datetime import UTC, datetime
+from uuid import UUID
+
 import boto3
 import pytest
 from boto3.dynamodb.conditions import Key
@@ -26,7 +29,11 @@ def stored(item):
 
 
 def query(subject):
-    return {"TableName": TABLE, "KeyConditionExpression": Key("user_id").eq(subject)}
+    return {
+        "TableName": TABLE,
+        "KeyConditionExpression": Key("user_id").eq(subject)
+        & Key("sent_at").lt("SUMMARY"),
+    }
 
 
 @pytest.fixture
@@ -58,6 +65,122 @@ def test_login_required(path):
     app.dependency_overrides[get_settings] = lambda: Settings(pinecone_api_key="test")
     with TestClient(app) as client:
         assert client.get(path).status_code == 401
+        if path == PATH:
+            assert client.post(path, json={"message": "Hello"}).status_code == 401
+
+
+@pytest.fixture
+def transactions(contact_api, monkeypatch):
+    calls = []
+    db = boto3.resource("dynamodb").meta.client
+    write = db.transact_write_items
+
+    def capture(**kwargs):
+        calls.append(kwargs)
+        return write(**kwargs)
+
+    monkeypatch.setattr(db, "transact_write_items", capture)
+    return calls
+
+
+@pytest.mark.parametrize("name", [None, "Rahul"])
+def test_send_message(contact_api, transactions, name):
+    client, stub, claims, _ = contact_api
+    if name:
+        claims["name"] = name
+    stub.add_response("transact_write_items", {})
+    response = client.post(PATH, json={"message": "  Hello  "})
+    assert response.status_code == 201
+    data = response.json()
+    assert data["user_id"] == claims["sub"]
+    assert data["sender"] == "USER"
+    assert data["message"] == "Hello"
+    assert UUID(data["message_id"]).version == 4
+    assert datetime.fromisoformat(data["sent_at"]).tzinfo == UTC
+    (call,) = transactions
+    assert call["ClientRequestToken"] == data["message_id"]
+    put, update = call["TransactItems"]
+    assert put["Put"]["TableName"] == TABLE
+    assert put["Put"]["ConditionExpression"] == "attribute_not_exists(user_id)"
+    item = put["Put"]["Item"]
+    assert datetime.fromisoformat(item["sent_at"]) == datetime.fromisoformat(
+        data["sent_at"]
+    )
+    assert item == {**data, "sent_at": item["sent_at"]}
+    summary = update["Update"]
+    assert summary["TableName"] == TABLE
+    assert summary["Key"] == {"user_id": "visitor", "sent_at": "SUMMARY"}
+    assert "last_message_at < :at" in summary["ConditionExpression"]
+    assert "ADD unread_count :one" in summary["UpdateExpression"]
+    assert ("if_not_exists(user_name" in summary["UpdateExpression"]) == (name is None)
+    assert summary["ExpressionAttributeValues"] == {
+        ":name": name or "visitor",
+        ":inbox": "INBOX",
+        ":at": item["sent_at"],
+        ":one": 1,
+        ":sender": "USER",
+        ":text": "Hello",
+    }
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"message": ""},
+        {"message": "  "},
+        {"message": "x" * 2001},
+        {"message": "Hi", "sender": "ADMIN"},
+        {"message": "Hi", "user_id": "other"},
+        {"message": "Hi", "sent_at": "2026-12-27T10:30:00Z"},
+    ],
+)
+def test_reject_invalid_send_before_writing(contact_api, body):
+    client, _, _, _ = contact_api
+    assert client.post(PATH, json=body).status_code == 422
+
+
+def test_send_unavailable(contact_api):
+    client, stub, _, _ = contact_api
+    stub.add_client_error("transact_write_items", "InternalServerError")
+    assert client.post(PATH, json={"message": "Hi"}).status_code == 503
+
+
+def test_timestamp_collision_does_not_overwrite(contact_api):
+    client, stub, _, _ = contact_api
+    stub.add_client_error(
+        "transact_write_items",
+        "TransactionCanceledException",
+        modeled_fields={
+            "CancellationReasons": [
+                {"Code": "ConditionalCheckFailed"},
+                {"Code": "None"},
+            ]
+        },
+    )
+    assert client.post(PATH, json={"message": "Hi"}).status_code == 503
+
+
+def test_late_message_preserves_newer_preview(contact_api, transactions):
+    client, stub, _, _ = contact_api
+    stub.add_client_error(
+        "transact_write_items",
+        "TransactionCanceledException",
+        modeled_fields={
+            "CancellationReasons": [
+                {"Code": "None"},
+                {"Code": "ConditionalCheckFailed"},
+            ]
+        },
+    )
+    stub.add_response("transact_write_items", {})
+    assert client.post(PATH, json={"message": "x" * 2000}).status_code == 201
+    first, retry = (call["TransactItems"] for call in transactions)
+    assert first[0] == retry[0]
+    update = retry[1]["Update"]
+    assert update["Key"] == first[1]["Update"]["Key"]
+    assert update["ConditionExpression"] == "last_message_at > :at"
+    assert update["UpdateExpression"] == "ADD unread_count :one"
 
 
 def test_own_history_ignores_requested_user_and_follows_pages(contact_api):

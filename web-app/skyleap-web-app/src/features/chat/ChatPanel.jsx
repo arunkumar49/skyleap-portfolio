@@ -4,23 +4,37 @@ import './ChatPanel.css'
 export default function ChatPanel({ name, initials, messages, onSend, disabled = false, notice,
   loading, error, retry, subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
   const [draft, setDraft] = useState('')
+  const [sending, setSending] = useState(false)
+  const [sendError, setSendError] = useState('')
+  const pending = useRef(false)
   const [today] = useState(() => new Date().toDateString())
   const history = useRef(null)
   const composer = useRef(null)
   const titleId = useId()
-  const canSend = !disabled && Boolean(draft.trim())
+  const canSend = !disabled && !sending && Boolean(draft.trim())
 
   useEffect(() => {
     const element = history.current
     element.scrollTop = element.scrollHeight
   }, [messages])
 
-  function send(event) {
+  async function send(event) {
     event.preventDefault()
-    if (!canSend) return
-    onSend(draft.trim())
-    setDraft('')
-    composer.current.focus()
+    if (!canSend || pending.current) return
+    pending.current = true
+    setSending(true)
+    setSendError('')
+    try {
+      await onSend(draft.trim())
+      setDraft('')
+      composer.current?.focus()
+    } catch (error) {
+      setSendError(error.status === 401 ? 'Your session expired. Sign in again.'
+        : 'Could not confirm delivery. Check your history before trying again.')
+    } finally {
+      pending.current = false
+      setSending(false)
+    }
   }
 
   function handleKeyDown(event) {
@@ -75,6 +89,8 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
 
       <form className="chat-panel__composer" onSubmit={send}>
         {notice && <p className="chat-panel__notice">{notice}</p>}
+        {sendError && <p className="chat-panel__notice" role="alert">{sendError}</p>}
+        {sending && <p className="chat-panel__notice" role="status">Sending…</p>}
         {onSend && <div className="chat-panel__input-row">
           <textarea
             ref={composer}
@@ -82,7 +98,12 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
             placeholder={placeholder}
             rows={1}
             value={draft}
-            onChange={(event) => setDraft(event.target.value)}
+            onChange={(event) => {
+              setDraft(event.target.value)
+              setSendError('')
+            }}
+            maxLength={2000}
+            readOnly={sending}
             onKeyDown={handleKeyDown}
             disabled={disabled}
           />

@@ -324,7 +324,10 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
 
     def _query_messages(self, user_id: str) -> list[ContactMessage]:
         table = self.db.Table(self.table_name)  # type: ignore
-        query = {"KeyConditionExpression": Key("user_id").eq(user_id)}
+        query = {
+            "KeyConditionExpression": Key("user_id").eq(user_id)
+            & Key("sent_at").lt(ConversationSummary.sent_at)
+        }
         messages: list[ContactMessage] = []
 
         while True:
@@ -335,8 +338,73 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
                 return messages
             query["ExclusiveStartKey"] = last_key
 
-    async def send_message(self, message: ContactMessage, user_name: str | None = None) -> None:
-        return await super().send_message(message, user_name)
+    async def send_message(
+        self, message: ContactMessage, user_name: str | None = None
+    ) -> None:
+        await asyncio.to_thread(self._write_message, message, user_name)
+
+    def _write_message(self, message: ContactMessage, user_name: str | None) -> None:
+        timestamp = message.sent_at.isoformat(timespec="microseconds").replace(
+            "+00:00", "Z"
+        )
+        put = {
+            "TableName": self.table_name,
+            "Item": {
+                "user_id": message.user_id,
+                "sent_at": timestamp,
+                "message_id": str(message.message_id),
+                "message": message.message,
+                "sender": message.sender.value,
+            },
+            "ConditionExpression": "attribute_not_exists(user_id)",
+        }
+        name = ":name" if user_name else "if_not_exists(user_name, :name)"
+        update = {
+            "TableName": self.table_name,
+            "Key": {"user_id": message.user_id, "sent_at": ConversationSummary.sent_at},
+            "ConditionExpression": "attribute_not_exists(last_message_at) OR last_message_at < :at",
+            "UpdateExpression": (
+                f"SET inbox_pk = :inbox, user_name = {name}, "
+                "last_message = :text, last_message_at = :at, last_sender = :sender "
+                "ADD unread_count :one"
+            ),
+            "ExpressionAttributeValues": {
+                ":inbox": ConversationSummary.inbox_pk,
+                ":name": user_name or message.user_id,
+                ":text": message.message,
+                ":at": timestamp,
+                ":sender": message.sender.value,
+                ":one": 1,
+            },
+        }
+        client = self.db.meta.client # type: ignore
+        try:
+            client.transact_write_items(
+                TransactItems=[{"Put": put}, {"Update": update}],
+                ClientRequestToken=str(message.message_id),
+            )
+        except client.exceptions.TransactionCanceledException as exc:
+            reasons = exc.response.get("CancellationReasons", [])
+            if [reason.get("Code") for reason in reasons] != [
+                "None",
+                "ConditionalCheckFailed",
+            ]:
+                raise
+            # A newer message arrived first. Count this one without replacing its preview.
+            client.transact_write_items(
+                TransactItems=[
+                    {"Put": put},
+                    {
+                        "Update": {
+                            "TableName": self.table_name,
+                            "Key": update["Key"],
+                            "ConditionExpression": "last_message_at > :at",
+                            "UpdateExpression": "ADD unread_count :one",
+                            "ExpressionAttributeValues": {":one": 1, ":at": timestamp},
+                        }
+                    },
+                ],
+            )
 
     async def get_conversations(self, cursor: str | None, limit: int = 10) -> list[ConversationSummary]:
         return await super().get_conversations(cursor, limit)

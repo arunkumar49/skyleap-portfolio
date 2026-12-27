@@ -1,9 +1,12 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
 from botocore.exceptions import BotoCoreError, ClientError
 
 from sky_leap.domain.interfaces.infrastructure.contact_repository_interface import (
     ContactRepositoryInterface,
 )
-from sky_leap.domain.models.contact import ContactMessage
+from sky_leap.domain.models.contact import ContactMessage, SenderRole
 
 
 class ChatUnavailableError(Exception):
@@ -25,3 +28,19 @@ class ContactService:
             raise ChatUnavailableError from exc
         except (TypeError, ValueError) as exc:
             raise InvalidMessageError from exc
+
+    async def send_message(
+        self, user_id: str, text: str, user_name: str | None = None
+    ) -> ContactMessage:
+        message = ContactMessage(
+            user_id=user_id,
+            sent_at=datetime.now(UTC),
+            message_id=uuid4(),
+            message=text,
+            sender=SenderRole.USER,
+        )
+        try:
+            await self.repo.send_message(message, user_name)
+        except (BotoCoreError, ClientError) as exc:
+            raise ChatUnavailableError from exc
+        return message

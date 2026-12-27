@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react'
-import { getAdminMessages, getMessages } from './api.js'
+import { getAdminMessages, getMessages, sendMessage } from './api.js'
+
+function toMessage(row, admin) {
+  return {
+    id: row.message_id,
+    sentAt: row.sent_at,
+    text: row.message,
+    outgoing: row.sender === (admin ? 'ADMIN' : 'USER'),
+  }
+}
 
 export function useMessages(userId, admin = false) {
   const [attempt, setAttempt] = useState(0)
@@ -14,12 +23,7 @@ export function useMessages(userId, admin = false) {
       try {
         const rows = admin ? await getAdminMessages(userId, signal) : await getMessages(signal)
         if (signal.aborted) return
-        const messages = rows.map((row) => ({
-          id: row.message_id,
-          sentAt: row.sent_at,
-          text: row.message,
-          outgoing: row.sender === (admin ? 'ADMIN' : 'USER'),
-        }))
+        const messages = rows.map((row) => toMessage(row, admin))
         setResult({ userId, admin, attempt, messages })
       } catch (error) {
         if (signal.aborted) return
@@ -35,7 +39,17 @@ export function useMessages(userId, admin = false) {
   }, [userId, admin, attempt])
 
   const current = result?.userId === userId && result?.admin === admin && result?.attempt === attempt
+
+  async function send(text) {
+    const message = toMessage(await sendMessage(text), false)
+    setResult((previous) => {
+      if (previous?.userId !== userId || previous.admin || previous.attempt !== attempt) return previous
+      return { ...previous, messages: [...previous.messages, message] }
+    })
+  }
+
   return {
+    onSend: !admin && userId ? send : undefined,
     messages: current ? result.messages : [],
     loading: Boolean(userId) && !current,
     error: current ? result.error : null,

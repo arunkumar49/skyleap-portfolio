@@ -1,14 +1,14 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
-from uuid import UUID
 from enum import Enum
+from uuid import UUID
 
 
 class SenderRole(Enum):
     USER = "USER"
     ADMIN = "ADMIN"
 
-# One per user
+
 @dataclass(frozen=True)
 class ConversationSummary:
     user_id: str
@@ -17,9 +17,10 @@ class ConversationSummary:
     last_message_at: datetime
     last_sender: SenderRole
     unread_count: int
+    inbox_pk: str = field(default="INBOX", init=False)
+    sent_at: str = field(default="SUMMARY", init=False)
 
 
-#One per message
 @dataclass(frozen=True)
 class ContactMessage:
     user_id: str
