@@ -27,6 +27,12 @@ function subscribe(listener) {
   return () => listeners.delete(listener)
 }
 
+export function displayName(value, userId) {
+  const name = typeof value === 'string' ? value.trim() : ''
+  if (!name || name === userId || [...name].length > 100) return ''
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(name) ? '' : name
+}
+
 export function useSession() {
   return useSyncExternalStore(subscribe, () => session)
 }
@@ -51,7 +57,8 @@ export async function restoreSession() {
     }
     const user = {
       id: claims.sub,
-      name: claims.name || [claims.given_name, claims.family_name].filter(Boolean).join(' '),
+      name: displayName(claims.name, claims.sub) ||
+        displayName([claims.given_name, claims.family_name].map((part) => part?.trim()).filter(Boolean).join(' '), claims.sub),
       email: claims.email || '',
       verified: claims.email_verified === true,
       isAdmin: false,

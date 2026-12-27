@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import './ChatPanel.css'
 
 export default function ChatPanel({ name, initials, messages, onSend, disabled = false, notice,
-  loading, error, retry, subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
+  loading, error, retry, nameInput, nameRetry, subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
@@ -88,6 +88,21 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
       </div>
 
       <form className="chat-panel__composer" onSubmit={send}>
+        {nameRetry && <div className="chat-panel__notice" role="alert">
+          Could not load your name. <button className="btn btn--outline" type="button" onClick={nameRetry}>Retry</button>
+        </div>}
+        {nameInput && <label className="chat-panel__name">
+          Your full name
+          <input type="text" autoComplete="name" placeholder="Enter your full name" required
+            value={nameInput.value} readOnly={sending}
+            aria-invalid={Boolean(nameInput.value) && !nameInput.valid}
+            onChange={(event) => nameInput.onChange(event.target.value)} />
+          <span className="chat-panel__notice">
+            {nameInput.value && !nameInput.valid
+              ? 'Enter a name of up to 100 characters, without a user ID.'
+              : 'This name will appear in the conversation when you send your first message.'}
+          </span>
+        </label>}
         {notice && <p className="chat-panel__notice">{notice}</p>}
         {sendError && <p className="chat-panel__notice" role="alert">{sendError}</p>}
         {sending && <p className="chat-panel__notice" role="status">Sending…</p>}

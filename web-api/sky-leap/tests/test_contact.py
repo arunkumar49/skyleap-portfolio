@@ -15,9 +15,16 @@ from sky_leap.core.config import Settings, get_settings
 from sky_leap.main import create_dev_app
 
 PATH = "/contact/messages"
+NAME_PATH = "/contact/display-name"
 ADMIN_PATH = "/admin/contact/messages/visitor"
 INBOX = "/admin/contact/conversations"
 TABLE = "test-messages"
+NAME_LOOKUP = {
+    "TableName": TABLE,
+    "Key": {"user_id": "visitor", "sent_at": "SUMMARY"},
+    "ProjectionExpression": "user_name",
+    "ConsistentRead": True,
+}
 MESSAGE = {
     "user_id": "visitor",
     "message_id": "f13dcabe-d1bb-453b-a430-8cbb687202cc",
@@ -62,7 +69,7 @@ def contact_api(monkeypatch):
         stub.assert_no_pending_responses()
 
 
-@pytest.mark.parametrize("path", [PATH, ADMIN_PATH, INBOX])
+@pytest.mark.parametrize("path", [PATH, ADMIN_PATH, INBOX, NAME_PATH])
 def test_login_required(path):
     app = create_dev_app()
     app.dependency_overrides[get_settings] = lambda: Settings(pinecone_api_key="test")
@@ -86,13 +93,68 @@ def transactions(contact_api, monkeypatch):
     return calls
 
 
+@pytest.mark.parametrize(
+    "saved,expected",
+    [
+        (None, None),
+        ("visitor", None),
+        ("  ", None),
+        (MESSAGE["message_id"], None),
+        ("  Ada Lovelace  ", "Ada Lovelace"),
+        ("x" * 101, None),
+    ],
+)
+def test_get_display_name(contact_api, saved, expected):
+    client, stub, _, _ = contact_api
+    result = {} if saved is None else {"Item": stored({"user_name": saved})}
+    stub.add_response("get_item", result, NAME_LOOKUP)
+    response = client.get(NAME_PATH, params={"user_id": "other"})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == {"user_name": expected}
+
+
+def test_profile_name_skips_lookup(contact_api):
+    client, _, claims, _ = contact_api
+    claims.update(name="  ", given_name=" Ada ", family_name=" Lovelace ")
+    assert client.get(NAME_PATH).json() == {"user_name": "Ada Lovelace"}
+
+
+def test_name_lookup_failure(contact_api):
+    client, stub, _, _ = contact_api
+    stub.add_client_error(
+        "get_item", "InternalServerError", expected_params=NAME_LOOKUP
+    )
+    assert client.get(NAME_PATH).status_code == 503
+
+
+@pytest.mark.parametrize("saved", [None, "visitor", MESSAGE["message_id"], "  "])
+def test_missing_name_blocks_send(contact_api, transactions, saved):
+    client, stub, _, _ = contact_api
+    result = {} if saved is None else {"Item": stored({"user_name": saved})}
+    stub.add_response("get_item", result, NAME_LOOKUP)
+    assert client.post(PATH, json={"message": "Hi"}).status_code == 422
+    assert not transactions
+
+
+def test_saved_name_allows_send(contact_api, transactions):
+    client, stub, _, _ = contact_api
+    stub.add_response("get_item", {"Item": stored({"user_name": "Ada"})}, NAME_LOOKUP)
+    stub.add_response("transact_write_items", {})
+    assert client.post(PATH, json={"message": "Hi"}).status_code == 201
+    update = transactions[0]["TransactItems"][1]["Update"]
+    assert update["ExpressionAttributeValues"][":name"] == "Ada"
+
+
 @pytest.mark.parametrize("name", [None, "Rahul"])
 def test_send_message(contact_api, transactions, name):
     client, stub, claims, _ = contact_api
     if name:
         claims["name"] = name
     stub.add_response("transact_write_items", {})
-    response = client.post(PATH, json={"message": "  Hello  "})
+    response = client.post(
+        PATH, json={"message": "  Hello  ", "user_name": "  李 O'Connor-Smith  "}
+    )
     assert response.status_code == 201
     data = response.json()
     assert data["user_id"] == claims["sub"]
@@ -115,9 +177,9 @@ def test_send_message(contact_api, transactions, name):
     assert summary["Key"] == {"user_id": "visitor", "sent_at": "SUMMARY"}
     assert "last_message_at < :at" in summary["ConditionExpression"]
     assert "ADD unread_count :one" in summary["UpdateExpression"]
-    assert ("if_not_exists(user_name" in summary["UpdateExpression"]) == (name is None)
+    assert "user_name = :name" in summary["UpdateExpression"]
     assert summary["ExpressionAttributeValues"] == {
-        ":name": name or "visitor",
+        ":name": name or "李 O'Connor-Smith",
         ":inbox": "INBOX",
         ":at": item["sent_at"],
         ":one": 1,
@@ -136,6 +198,10 @@ def test_send_message(contact_api, transactions, name):
         {"message": "Hi", "sender": "ADMIN"},
         {"message": "Hi", "user_id": "other"},
         {"message": "Hi", "sent_at": "2026-12-27T10:30:00Z"},
+        {"message": "Hi", "user_name": "  "},
+        {"message": "Hi", "user_name": "x" * 101},
+        {"message": "Hi", "user_name": MESSAGE["message_id"]},
+        {"message": "Hi", "user_name": "visitor"},
     ],
 )
 def test_reject_invalid_send_before_writing(contact_api, body):
@@ -146,7 +212,9 @@ def test_reject_invalid_send_before_writing(contact_api, body):
 def test_send_unavailable(contact_api):
     client, stub, _, _ = contact_api
     stub.add_client_error("transact_write_items", "InternalServerError")
-    assert client.post(PATH, json={"message": "Hi"}).status_code == 503
+    assert (
+        client.post(PATH, json={"message": "Hi", "user_name": "Ada"}).status_code == 503
+    )
 
 
 def test_timestamp_collision_does_not_overwrite(contact_api):
@@ -161,7 +229,9 @@ def test_timestamp_collision_does_not_overwrite(contact_api):
             ]
         },
     )
-    assert client.post(PATH, json={"message": "Hi"}).status_code == 503
+    assert (
+        client.post(PATH, json={"message": "Hi", "user_name": "Ada"}).status_code == 503
+    )
 
 
 def test_late_message_preserves_newer_preview(contact_api, transactions):
@@ -177,7 +247,12 @@ def test_late_message_preserves_newer_preview(contact_api, transactions):
         },
     )
     stub.add_response("transact_write_items", {})
-    assert client.post(PATH, json={"message": "x" * 2000}).status_code == 201
+    assert (
+        client.post(
+            PATH, json={"message": "x" * 2000, "user_name": "A" * 100}
+        ).status_code
+        == 201
+    )
     first, retry = (call["TransactItems"] for call in transactions)
     assert first[0] == retry[0]
     update = retry[1]["Update"]

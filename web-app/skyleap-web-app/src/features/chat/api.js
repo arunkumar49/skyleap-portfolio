@@ -6,12 +6,18 @@ export async function getMessages(signal) {
   return getJson(path, { signal, headers: await getAuthHeaders(path) })
 }
 
-export async function sendMessage(message) {
+export async function getDisplayName(signal) {
+  const path = '/contact/display-name'
+  const data = await getJson(path, { signal, headers: await getAuthHeaders(path) })
+  return data.user_name
+}
+
+export async function sendMessage(message, userName) {
   const path = '/contact/messages'
   const { data } = await requestJson(path, {
     method: 'POST',
     headers: { ...await getAuthHeaders(path), 'Content-Type': 'application/json' },
-    body: { message },
+    body: { message, user_name: userName },
   })
   return data
 }

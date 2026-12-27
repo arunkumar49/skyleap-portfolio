@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import { displayName } from '../auth/session.js'
 import { getConversations } from './api.js'
 
 function toConversation(row) {
-  const name = row.user_name?.trim() || row.user_id
+  const name = displayName(row.user_name, row.user_id) || 'Unknown visitor'
   const words = name.split(/\s+/)
   const initials = words.length > 1 ? words[0][0] + words.at(-1)[0] : name.slice(0, 2)
   return {

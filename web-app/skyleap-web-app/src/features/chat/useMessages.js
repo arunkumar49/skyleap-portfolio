@@ -40,8 +40,8 @@ export function useMessages(userId, admin = false) {
 
   const current = result?.userId === userId && result?.admin === admin && result?.attempt === attempt
 
-  async function send(text) {
-    const message = toMessage(await sendMessage(text), false)
+  async function send(text, userName) {
+    const message = toMessage(await sendMessage(text, userName), false)
     setResult((previous) => {
       if (previous?.userId !== userId || previous.admin || previous.attempt !== attempt) return previous
       return { ...previous, messages: [...previous.messages, message] }

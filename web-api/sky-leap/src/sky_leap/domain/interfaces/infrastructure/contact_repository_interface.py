@@ -9,9 +9,11 @@ class ContactRepositoryInterface(ABC):
         """Return chat history for the given user."""
 
     @abstractmethod
-    async def send_message(
-        self, message: ContactMessage, user_name: str | None = None
-    ) -> None:
+    async def get_display_name(self, user_id: str) -> str | None:
+        """Return the visitor's saved conversation name, if present."""
+
+    @abstractmethod
+    async def send_message(self, message: ContactMessage, user_name: str) -> None:
         """Save the message and update its conversation summary atomically."""
 
     @abstractmethod

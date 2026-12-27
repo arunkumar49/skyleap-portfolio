@@ -9,6 +9,11 @@ class SendMessageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     message: str = Field(min_length=1, max_length=2000)
+    user_name: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class DisplayNameResponse(BaseModel):
+    user_name: str | None
 
 
 class ConversationResponse(BaseModel):

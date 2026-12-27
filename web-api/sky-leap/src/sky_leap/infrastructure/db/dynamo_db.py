@@ -389,12 +389,20 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
                 return messages
             query["ExclusiveStartKey"] = last_key
 
-    async def send_message(
-        self, message: ContactMessage, user_name: str | None = None
-    ) -> None:
+    async def get_display_name(self, user_id: str) -> str | None:
+        table = self.db.Table(self.table_name)  # type: ignore
+        response = await asyncio.to_thread(
+            table.get_item,
+            Key={"user_id": user_id, "sent_at": ConversationSummary.sent_at},
+            ProjectionExpression="user_name",
+            ConsistentRead=True,
+        )
+        return response.get("Item", {}).get("user_name")
+
+    async def send_message(self, message: ContactMessage, user_name: str) -> None:
         await asyncio.to_thread(self._write_message, message, user_name)
 
-    def _write_message(self, message: ContactMessage, user_name: str | None) -> None:
+    def _write_message(self, message: ContactMessage, user_name: str) -> None:
         timestamp = message.sent_at.isoformat(timespec="microseconds").replace(
             "+00:00", "Z"
         )
@@ -409,19 +417,18 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
             },
             "ConditionExpression": "attribute_not_exists(user_id)",
         }
-        name = ":name" if user_name else "if_not_exists(user_name, :name)"
         update = {
             "TableName": self.table_name,
             "Key": {"user_id": message.user_id, "sent_at": ConversationSummary.sent_at},
             "ConditionExpression": "attribute_not_exists(last_message_at) OR last_message_at < :at",
             "UpdateExpression": (
-                f"SET inbox_pk = :inbox, user_name = {name}, "
+                "SET inbox_pk = :inbox, user_name = :name, "
                 "last_message = :text, last_message_at = :at, last_sender = :sender "
                 "ADD unread_count :one"
             ),
             "ExpressionAttributeValues": {
                 ":inbox": ConversationSummary.inbox_pk,
-                ":name": user_name or message.user_id,
+                ":name": user_name,
                 ":text": message.message,
                 ":at": timestamp,
                 ":sender": message.sender.value,

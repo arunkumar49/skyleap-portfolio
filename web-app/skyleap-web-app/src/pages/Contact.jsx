@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AuthCard from '../features/auth/AuthCard.jsx'
-import { useSession } from '../features/auth/session.js'
+import { displayName, useSession } from '../features/auth/session.js'
+import { getDisplayName } from '../features/chat/api.js'
 import ChatPanel from '../features/chat/ChatPanel.jsx'
 import { useMessages } from '../features/chat/useMessages.js'
 import CopyEmailButton from '../components/CopyEmailButton.jsx'
@@ -36,6 +37,31 @@ export default function Contact() {
 function ContactContent({ user }) {
   const { profile: owner, sections } = useOwnerProfile()
   const history = useMessages(user?.id)
+  const [savedName, setSavedName] = useState(null)
+  const [enteredName, setEnteredName] = useState('')
+  const [lookupFailed, setLookupFailed] = useState(false)
+  const userId = user?.id
+  const profileName = displayName(user?.name, userId)
+  const needsName = Boolean(userId && !profileName && savedName === '')
+  const visitorName = profileName || savedName || displayName(enteredName, userId)
+
+  useEffect(() => {
+    if (!userId || profileName || savedName !== null || lookupFailed) return
+    const controller = new AbortController()
+    const { signal } = controller
+    getDisplayName(signal).then((value) => {
+      if (!signal.aborted) setSavedName(displayName(value, userId))
+    }).catch(() => {
+      if (!signal.aborted) setLookupFailed(true)
+    })
+    return () => controller.abort()
+  }, [userId, profileName, savedName, lookupFailed])
+
+  async function send(text) {
+    await history.onSend(text, visitorName)
+    if (needsName) setSavedName(visitorName)
+  }
+
   const name = owner.name ?? profile.name
   const initials = owner.initials ?? profile.initials
   const contactMissing = sections.contact?.status === 'missing'
@@ -120,7 +146,11 @@ function ContactContent({ user }) {
         name={name}
         initials={initials}
         {...history}
-        disabled={!user || history.loading || Boolean(history.error)}
+        onSend={user ? send : undefined}
+        nameInput={needsName ? { value: enteredName, onChange: setEnteredName, valid: Boolean(visitorName) } : null}
+        nameRetry={!profileName && lookupFailed ? () => setLookupFailed(false) : undefined}
+        notice={user && !profileName && savedName === null && !lookupFailed ? 'Checking your name…' : undefined}
+        disabled={!user || !visitorName || history.loading || Boolean(history.error)}
       />
     </section>
   )
