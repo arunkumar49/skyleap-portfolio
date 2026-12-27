@@ -1,7 +1,9 @@
+import asyncio
 from dataclasses import asdict, fields
+from datetime import datetime
 from uuid import UUID
 
-from boto3.dynamodb.conditions import Attr
+from boto3.dynamodb.conditions import Attr, Key
 from boto3.resources.base import ServiceResource
 from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import TypeAdapter
@@ -18,8 +20,16 @@ from sky_leap.domain.exceptions import (
 from sky_leap.domain.interfaces.infrastructure.admin_repository_interface import (
     AdminRepositoryInterface,
 )
+from sky_leap.domain.interfaces.infrastructure.contact_repository_interface import (
+    ContactRepositoryInterface,
+)
 from sky_leap.domain.interfaces.infrastructure.owner_repository_interface import (
     OwnerRepositoryInterface,
+)
+from sky_leap.domain.models.contact import (
+    ContactMessage,
+    ConversationSummary,
+    SenderRole,
 )
 from sky_leap.domain.models.owner import (
     Education,
@@ -125,11 +135,24 @@ def _to_item(owner: Owner) -> dict:
     }
 
 
+def _to_contact_message(item: dict) -> ContactMessage:
+    for field in ("user_id", "sent_at", "message_id", "message", "sender"):
+        if not isinstance(item.get(field), str):
+            raise TypeError(field)
+    return ContactMessage(
+        user_id=item["user_id"],
+        sent_at=datetime.fromisoformat(item["sent_at"]),
+        message_id=UUID(item["message_id"]),
+        message=item["message"],
+        sender=SenderRole(item["sender"]),
+    )
+
+
 _portfolio = TypeAdapter(PortfolioProfile)
 _sections = {field.name for field in fields(PortfolioProfile)}
 
 
-class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface):
+class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactRepositoryInterface):
 
     def __init__(self, resource: ServiceResource, table_name: str) -> None:
         self.db = resource
@@ -240,7 +263,7 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface):
             return None
         return _to_owner(item)
 
-    
+
     async def get_by_email(self, email: str) -> Owner | None:
         return await super().get_by_email(email)
 
@@ -294,3 +317,29 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface):
             )
         except table.meta.client.exceptions.ConditionalCheckFailedException as exc:
             raise OwnerNotFoundError(owner.owner_id) from exc
+
+    async def get_messages(self, user_id: str) -> list[ContactMessage]:
+        """Return the user's chat history in sort key order."""
+        return await asyncio.to_thread(self._query_messages, user_id)
+
+    def _query_messages(self, user_id: str) -> list[ContactMessage]:
+        table = self.db.Table(self.table_name)  # type: ignore
+        query = {"KeyConditionExpression": Key("user_id").eq(user_id)}
+        messages: list[ContactMessage] = []
+
+        while True:
+            response = table.query(**query)
+            messages.extend(_to_contact_message(item) for item in response["Items"])
+            last_key = response.get("LastEvaluatedKey")
+            if not last_key:
+                return messages
+            query["ExclusiveStartKey"] = last_key
+
+    async def send_message(self, message: ContactMessage, user_name: str | None = None) -> None:
+        return await super().send_message(message, user_name)
+
+    async def get_conversations(self, cursor: str | None, limit: int = 10) -> list[ConversationSummary]:
+        return await super().get_conversations(cursor, limit)
+
+    async def mark_as_read(self, user_id: str) -> None:
+        return await super().mark_as_read(user_id)

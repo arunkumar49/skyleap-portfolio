@@ -7,7 +7,7 @@ dimensions, index and namespace.
 from functools import lru_cache
 from uuid import UUID
 
-from pydantic import Field, SecretStr
+from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +17,10 @@ class Settings(BaseSettings):
 
     aws_s3_bucket: str = ""
     aws_dynamodb_table: str = "skyleap-portfolio"
+    aws_dynamodb_chat_table: str = Field(
+        default="",
+        validation_alias=AliasChoices("aws_dynamodb_chat_table", "aws_dynmodb_chat_table"),
+    )
     aws_region: str = "ap-south-1"
     portfolio_owner_id: UUID | None = None
     owner_admin_token: SecretStr | None = None

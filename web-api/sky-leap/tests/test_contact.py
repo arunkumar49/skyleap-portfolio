@@ -1,0 +1,146 @@
+import boto3
+import pytest
+from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.types import TypeSerializer
+from botocore.stub import Stubber
+from fastapi.testclient import TestClient
+
+from sky_leap.auth import get_current_user
+from sky_leap.core.config import Settings, get_settings
+from sky_leap.main import create_dev_app
+
+PATH = "/contact/messages"
+ADMIN_PATH = "/admin/contact/messages/visitor"
+TABLE = "test-messages"
+MESSAGE = {
+    "user_id": "visitor",
+    "message_id": "f13dcabe-d1bb-453b-a430-8cbb687202cc",
+    "sent_at": "2026-12-27T10:30:00Z",
+    "message": "Hello",
+    "sender": "USER",
+}
+
+
+def stored(item):
+    return TypeSerializer().serialize(item)["M"]
+
+
+def query(subject):
+    return {"TableName": TABLE, "KeyConditionExpression": Key("user_id").eq(subject)}
+
+
+@pytest.fixture
+def contact_api(monkeypatch):
+    app = create_dev_app()
+    settings = Settings(
+        pinecone_api_key="test",
+        aws_dynamodb_chat_table=TABLE,
+        cognito_admin_group="admins",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    claims = {"sub": "visitor", "cognito:groups": []}
+    app.dependency_overrides[get_current_user] = lambda: claims
+    resource = boto3.resource(
+        "dynamodb",
+        region_name="us-east-1",
+        aws_access_key_id="testing",
+        aws_secret_access_key="testing",
+    )
+    monkeypatch.setattr(boto3, "resource", lambda *args, **kwargs: resource)
+    with TestClient(app) as client, Stubber(resource.meta.client) as stub:
+        yield client, stub, claims, settings
+        stub.assert_no_pending_responses()
+
+
+@pytest.mark.parametrize("path", [PATH, ADMIN_PATH])
+def test_login_required(path):
+    app = create_dev_app()
+    app.dependency_overrides[get_settings] = lambda: Settings(pinecone_api_key="test")
+    with TestClient(app) as client:
+        assert client.get(path).status_code == 401
+
+
+def test_own_history_ignores_requested_user_and_follows_pages(contact_api):
+    client, stub, _, _ = contact_api
+    key = {"user_id": "visitor", "sent_at": MESSAGE["sent_at"]}
+    reply = {
+        **MESSAGE,
+        "message_id": "e13dcabe-d1bb-453b-a430-8cbb687202cd",
+        "sent_at": "2026-12-27T10:31:00Z",
+        "message": "Welcome",
+        "sender": "ADMIN",
+    }
+    stub.add_response(
+        "query",
+        {"Items": [stored(MESSAGE)], "LastEvaluatedKey": stored(key)},
+        query("visitor"),
+    )
+    stub.add_response(
+        "query",
+        {"Items": [stored(reply)]},
+        {**query("visitor"), "ExclusiveStartKey": key},
+    )
+    response = client.get(PATH, params={"user_id": "someone-else"})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.json() == [MESSAGE, reply]
+
+
+def test_empty_history(contact_api):
+    client, stub, _, _ = contact_api
+    stub.add_response("query", {"Items": []}, query("visitor"))
+    response = client.get(PATH)
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_admin_reads_visitor_history(contact_api):
+    client, stub, claims, _ = contact_api
+    claims.update({"sub": "owner", "cognito:groups": ["admins"]})
+    stub.add_response("query", {"Items": [stored(MESSAGE)]}, query("visitor"))
+    response = client.get(ADMIN_PATH)
+    assert response.status_code == 200
+    assert response.json() == [MESSAGE]
+
+
+def test_non_admin_denied(contact_api):
+    client, _, _, _ = contact_api
+    assert client.get(ADMIN_PATH).status_code == 403
+
+
+def test_unavailable(contact_api):
+    client, stub, _, _ = contact_api
+    stub.add_client_error(
+        "query", "ResourceNotFoundException", expected_params=query("visitor")
+    )
+    assert client.get(PATH).status_code == 503
+
+
+@pytest.mark.parametrize("field", ["sent_at", "sender", "message_id", "message"])
+def test_invalid_record(contact_api, field):
+    client, stub, _, _ = contact_api
+    item = {**MESSAGE, field: None}
+    stub.add_response("query", {"Items": [stored(item)]}, query("visitor"))
+    response = client.get(PATH)
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Invalid message data"}
+
+
+def test_missing_configuration(contact_api):
+    client, _, _, settings = contact_api
+    settings.aws_dynamodb_chat_table = ""
+    assert client.get(PATH).status_code == 500
+
+
+def test_chat_table_environment_alias(monkeypatch):
+    monkeypatch.delenv("AWS_DYNAMODB_CHAT_TABLE", raising=False)
+    monkeypatch.setenv("AWS_DYNMODB_CHAT_TABLE", "legacy")
+    assert (
+        Settings(pinecone_api_key="test", _env_file=None).aws_dynamodb_chat_table
+        == "legacy"
+    )
+    monkeypatch.setenv("AWS_DYNAMODB_CHAT_TABLE", TABLE)
+    assert (
+        Settings(pinecone_api_key="test", _env_file=None).aws_dynamodb_chat_table
+        == TABLE
+    )

@@ -182,14 +182,20 @@ export async function verifyCode(username, step, code) {
   return null
 }
 
-export async function getAdminHeaders() {
+export async function getAuthHeaders(path, admin = false) {
   const user = session.user
-  if (!user?.isAdmin) throw new HttpError(403, '/admin/portfolio/access')
+  if (!user) throw new HttpError(401, path)
+  if (admin && !user.isAdmin) throw new HttpError(403, path)
   const { tokens } = await fetchAuthSession()
-  if (!session.user?.isAdmin || session.user.id !== user.id || tokens?.accessToken?.payload.sub !== user.id) {
-    throw new HttpError(401, '/admin/portfolio/access')
+  if (session.user?.id !== user.id || tokens?.accessToken?.payload.sub !== user.id) {
+    throw new HttpError(401, path)
   }
+  if (admin && !session.user.isAdmin) throw new HttpError(403, path)
   return { Authorization: 'Bearer ' + tokens.accessToken.toString() }
+}
+
+export function getAdminHeaders() {
+  return getAuthHeaders('/admin/portfolio/access', true)
 }
 
 export function clearAdminAccess() {

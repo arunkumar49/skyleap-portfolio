@@ -2,7 +2,15 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from sky_leap.api.v1.endpoints import admin, chat, documents, owner, portfolio
+from sky_leap.api.v1.endpoints import (
+    admin,
+    admin_contact,
+    chat,
+    contact,
+    documents,
+    owner,
+    portfolio,
+)
 from sky_leap.core.exceptions import StorageError
 
 
@@ -13,6 +21,8 @@ def _create_app() -> FastAPI:
     app.include_router(owner.router)
     app.include_router(portfolio.router)
     app.include_router(admin.router)
+    app.include_router(contact.router)
+    app.include_router(admin_contact.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173"],
@@ -28,7 +38,7 @@ def _create_app() -> FastAPI:
 
     @app.get("/")
     async def root():
-        return {"message": "Hello Bigger Applications!"}
+        return {"message": "Hello from Arun!"}
 
     return app
 

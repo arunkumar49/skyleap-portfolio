@@ -1,27 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import AuthCard from '../features/auth/AuthCard.jsx'
 import { useSession } from '../features/auth/session.js'
 import ChatPanel from '../features/chat/ChatPanel.jsx'
+import { useMessages } from '../features/chat/useMessages.js'
 import CopyEmailButton from '../components/CopyEmailButton.jsx'
 import { TagList } from '../components/Tag.jsx'
 import { contactTopics, profile } from '../content/site.js'
 import { useOwnerProfile } from '../features/owner/index.js'
 import './Contact.css'
-
-function previewMessages() {
-  const date = new Date()
-  const examples = [
-    { text: 'Hi! Thanks for reaching out.', outgoing: false, minutesAgo: 5 },
-    { text: 'Hi Arun, I’d love to discuss a RAG project with you.', outgoing: true, minutesAgo: 2 },
-    { text: 'Sure, tell me a little more about it.', outgoing: false, minutesAgo: 1 },
-  ]
-  return examples.map(({ text, outgoing, minutesAgo }, index) => ({
-    id: `preview-${index}`,
-    text,
-    outgoing,
-    sentAt: new Date(date.getTime() - minutesAgo * 60_000).toISOString(),
-  }))
-}
 
 export default function Contact() {
   const { user, loading, error } = useSession()
@@ -49,8 +35,7 @@ export default function Contact() {
 
 function ContactContent({ user }) {
   const { profile: owner, sections } = useOwnerProfile()
-  const preview = import.meta.env.DEV
-  const [messages, setMessages] = useState(() => preview ? previewMessages() : [])
+  const history = useMessages(user?.id)
   const name = owner.name ?? profile.name
   const initials = owner.initials ?? profile.initials
   const contactMissing = sections.contact?.status === 'missing'
@@ -59,17 +44,6 @@ function ContactContent({ user }) {
   const availability = owner.openTo ?? (contactMissing ? profile.status : null)
   const linkedin = owner.links?.linkedin
   const github = owner.links?.github
-
-  function sendPreviewMessage(text) {
-    if (!preview || !user) return
-    const sentAt = new Date().toISOString()
-    setMessages((previous) => [...previous, {
-      id: `preview-${previous.length}`,
-      text,
-      outgoing: true,
-      sentAt,
-    }])
-  }
 
   return (
     <section className="container contact-body">
@@ -145,10 +119,9 @@ function ContactContent({ user }) {
       <ChatPanel
         name={name}
         initials={initials}
-        messages={messages}
-        onSend={sendPreviewMessage}
-        disabled={!preview || !user}
-        notice={preview ? 'Preview · Messages are local to this page.' : 'Messaging is coming soon.'}
+        {...history}
+        disabled
+        notice="Read-only conversation"
       />
     </section>
   )

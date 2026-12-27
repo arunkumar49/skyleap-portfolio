@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import './ChatPanel.css'
 
 export default function ChatPanel({ name, initials, messages, onSend, disabled = false, notice,
-  subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
+  loading, error, retry, subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
   const [draft, setDraft] = useState('')
   const [today] = useState(() => new Date().toDateString())
   const history = useRef(null)
@@ -41,7 +41,12 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
       </header>
 
       <div className="chat-panel__history" ref={history} role="log" aria-label="Conversation history" tabIndex={0}>
-        {messages.length === 0 && <p className="chat-panel__empty">No messages yet.</p>}
+        {loading && <p className="chat-panel__empty">Loading messages…</p>}
+        {error && <div className="chat-panel__empty" role="alert">
+          <p>{error}</p>
+          <button type="button" className="btn btn--outline" onClick={retry}>Retry</button>
+        </div>}
+        {!loading && !error && messages.length === 0 && <p className="chat-panel__empty">No messages yet.</p>}
         {messages.map((message, index) => {
           const date = new Date(message.sentAt)
           const day = date.toDateString()
@@ -70,7 +75,7 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
 
       <form className="chat-panel__composer" onSubmit={send}>
         {notice && <p className="chat-panel__notice">{notice}</p>}
-        <div className="chat-panel__input-row">
+        {onSend && <div className="chat-panel__input-row">
           <textarea
             ref={composer}
             aria-label={placeholder}
@@ -86,7 +91,7 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
               <path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13" />
             </svg>
           </button>
-        </div>
+        </div>}
       </form>
     </section>
   )

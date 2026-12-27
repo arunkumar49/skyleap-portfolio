@@ -9,6 +9,7 @@ from sky_leap.core.config import Settings, get_settings
 from sky_leap.infrastructure.db.dynamo_db import DynamoDb
 from sky_leap.infrastructure.storage.s3_storage import S3Storage
 from sky_leap.services.admin_service import AdminService
+from sky_leap.services.contact_service import ContactService
 from sky_leap.services.document_service import DocumentService
 from sky_leap.services.owner_service import OwnerService
 from sky_leap.services.portfolio_service import PortfolioService
@@ -52,3 +53,14 @@ def get_portfolio_service(settings: SettingsDep) -> PortfolioService:
 def get_admin_service(settings: SettingsDep) -> AdminService:
     repo, owner_id = _portfolio_dependencies(settings)
     return AdminService(repo, owner_id)
+
+
+def get_contact_service(settings: SettingsDep) -> ContactService:
+    table = settings.aws_dynamodb_chat_table.strip()
+    if not table:
+        raise HTTPException(status_code=500, detail="Chat is not configured")
+    try:
+        resource = boto3.resource("dynamodb", region_name=settings.aws_region)
+    except (BotoCoreError, ClientError) as exc:
+        raise HTTPException(status_code=503, detail="Chat unavailable") from exc
+    return ContactService(DynamoDb(resource, table))
