@@ -1,0 +1,17 @@
+{
+  "name": "skyleap-portfolio",
+  "deploy": {
+    "install": "npm install",
+    "build": "npm run build",
+    "output_directory": "dist"
+  },
+  "routes": {
+    "/contact": { "to": "/index.html" },
+    "/signin": { "to": "/index.html" },
+    "/projects": { "to": "/index.html" },
+    "/about": { "to": "/index.html" },
+    "/admin": { "to": "/index.html" },
+    "/admin/*": { "to": "/index.html" }
+  },
+  "spa_fallback": "/index.html"
+}
