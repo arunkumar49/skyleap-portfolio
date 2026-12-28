@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { continueWith, requestCode, verifyCode } from './session.js'
 import google from './google.svg'
 import microsoft from './microsoft.svg'
-import amazon from './amazon.ico'
+// import amazon from './amazon.ico'
 import './AuthCard.css'
 
-const providers = { Google: google, Microsoft: microsoft, Amazon: amazon }
+const providers = {
+  Google: google,
+  Microsoft: microsoft,
+  // Amazon: amazon,
+}
 
 function errorMessage(error) {
   if (error.message === 'AuthNotConfigured') return 'Sign-in is not configured for this site yet.'
