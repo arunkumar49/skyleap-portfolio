@@ -10,6 +10,7 @@ from sky_leap.api.v1.endpoints import (
     documents,
     owner,
     portfolio,
+    health
 )
 from sky_leap.core.exceptions import StorageError
 
@@ -23,6 +24,7 @@ def _create_app() -> FastAPI:
     app.include_router(admin.router)
     app.include_router(contact.router)
     app.include_router(admin_contact.router)
+    app.include_router(health.router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:5173", "https://skyleap.in",  "https://www.skyleap.in"],
