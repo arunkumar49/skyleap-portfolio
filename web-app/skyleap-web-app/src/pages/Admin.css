@@ -11,6 +11,19 @@
   --error: #ff9585;
 }
 
+.admin-messages-badge {
+  display: grid;
+  place-items: center;
+  min-width: 23px;
+  height: 23px;
+  padding-inline: 5px;
+  border-radius: 12px;
+  background: #c52e38;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .admin-note,
 .admin-actions p,
 .admin-body h2,
