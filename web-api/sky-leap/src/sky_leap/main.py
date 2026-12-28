@@ -25,7 +25,7 @@ def _create_app() -> FastAPI:
     app.include_router(admin_contact.router)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["http://localhost:5173"],
+        allow_origins=["http://localhost:5173", "https://skyleap.in",  "https://www.skyleap.in"],
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "If-Match", "If-None-Match"],

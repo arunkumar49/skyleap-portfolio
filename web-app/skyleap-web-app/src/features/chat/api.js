@@ -33,3 +33,14 @@ export async function getAdminMessages(userId, signal) {
   const path = '/admin/contact/messages/' + encodeURIComponent(userId)
   return getJson(path, { signal, headers: await getAuthHeaders(path, true) })
 }
+
+export async function sendAdminReply(userId, message, lastSeenAt) {
+  const path = '/admin/contact/messages/' + encodeURIComponent(userId)
+  const params = new URLSearchParams({ last_seen_at: lastSeenAt })
+  const { data } = await requestJson(path + '?' + params, {
+    method: 'POST',
+    headers: { ...await getAuthHeaders(path, true), 'Content-Type': 'application/json' },
+    body: { message },
+  })
+  return data
+}

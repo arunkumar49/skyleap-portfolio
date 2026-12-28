@@ -57,7 +57,26 @@ export function useConversations() {
 
   const loading = page.request !== request
   const unreadCount = page.conversations.filter(({ unread }) => unread > 0).length
+
+  function recordReply(reply) {
+    setPage((previous) => {
+      const conversation = previous.conversations.find(({ id }) => id === reply.user_id)
+      if (!conversation || Date.parse(conversation.sentAt) > Date.parse(reply.sent_at)) return previous
+      const updated = {
+        ...conversation,
+        snippet: 'You: ' + reply.message,
+        sentAt: reply.sent_at,
+        unread: 0,
+      }
+      return {
+        ...previous,
+        conversations: [updated, ...previous.conversations.filter(({ id }) => id !== reply.user_id)],
+      }
+    })
+  }
+
   return {
+    recordReply,
     conversations: page.conversations,
     unreadCount,
     unreadLabel: page.cursor ? unreadCount + '+' : String(unreadCount),

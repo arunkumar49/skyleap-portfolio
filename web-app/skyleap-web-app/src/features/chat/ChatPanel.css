@@ -27,6 +27,38 @@
   border-bottom: 1px solid var(--border);
 }
 
+.chat-panel__refresh {
+  margin-left: auto;
+  flex: 0 0 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.chat-panel__refresh:not(:disabled):hover {
+  color: var(--text);
+  background: var(--surface-muted);
+}
+
+.chat-panel__refresh:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-panel__refresh[aria-busy="true"] svg {
+    animation: chat-refresh 1s linear infinite;
+  }
+}
+
+@keyframes chat-refresh {
+  to { transform: rotate(360deg); }
+}
+
 .chat-panel__avatar {
   width: 46px;
   height: 46px;

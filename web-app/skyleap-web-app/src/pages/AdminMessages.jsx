@@ -12,15 +12,20 @@ function formatTimestamp(sentAt, today) {
 }
 
 export default function AdminMessages() {
-  const { conversations, unreadLabel, loading, error, hasMore, loadMore, refresh, retry } = useOutletContext()
+  const { conversations, unreadLabel, loading, error, hasMore, loadMore, refresh, retry, recordReply } = useOutletContext()
   const [selectedId, setSelectedId] = useState(null)
   const [search, setSearch] = useState('')
   const [today] = useState(() => new Date().toDateString())
   const selected = conversations.find(({ id }) => id === selectedId)
-  const history = useMessages(selected?.id, true)
+  const history = useMessages(selected?.id, { admin: true })
   const searchTerm = search.trim().toLowerCase()
   const visible = conversations.filter(({ name, id }) =>
     (name + ' ' + id).toLowerCase().includes(searchTerm))
+
+  async function reply(text) {
+    const saved = await history.onSend(text)
+    recordReply(saved)
+  }
 
   function refreshInbox() {
     refresh()
@@ -94,7 +99,8 @@ export default function AdminMessages() {
 
         {selected ? (
           <ChatPanel key={selected.id} name={selected.name} initials={selected.initials} {...history}
-            disabled notice="Read-only conversation" />
+            onSend={reply} placeholder="Write a reply…"
+            disabled={history.loading || Boolean(history.error) || !history.messages.length} />
         ) : (
           <section className="admin-messages__placeholder" aria-label="Conversation">
             <h2>Select a conversation</h2>

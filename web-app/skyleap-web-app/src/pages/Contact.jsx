@@ -36,7 +36,7 @@ export default function Contact() {
 
 function ContactContent({ user }) {
   const { profile: owner, sections } = useOwnerProfile()
-  const history = useMessages(user?.id)
+  const history = useMessages(user?.id, { poll: true })
   const [savedName, setSavedName] = useState(null)
   const [enteredName, setEnteredName] = useState('')
   const [lookupFailed, setLookupFailed] = useState(false)

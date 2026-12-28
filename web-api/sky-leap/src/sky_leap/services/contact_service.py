@@ -14,6 +14,14 @@ class ChatUnavailableError(Exception):
     """The message store could not be reached."""
 
 
+class ConversationNotFoundError(Exception):
+    """The visitor has no conversation to reply to."""
+
+
+class ConversationConflictError(Exception):
+    """The conversation changed while the admin was replying."""
+
+
 class InvalidMessageError(Exception):
     """A stored message could not be decoded."""
 
@@ -70,6 +78,38 @@ class ContactService:
         except (BotoCoreError, ClientError) as exc:
             raise ChatUnavailableError from exc
         return _display_name(saved, user_id)
+
+    async def reply_to_user(
+        self, user_id: str, text: str, last_seen_at: datetime | None = None
+    ) -> ContactMessage:
+        reply = ContactMessage(
+            user_id=user_id,
+            sent_at=datetime.now(UTC),
+            message_id=uuid4(),
+            message=text,
+            sender=SenderRole.ADMIN,
+        )
+        try:
+            await self.repo.send_message(reply, last_seen_at=last_seen_at)
+        except ClientError as exc:
+            code = exc.response["Error"]["Code"]
+            reasons = exc.response.get("CancellationReasons", [])
+            if code == "TransactionCanceledException":
+                if (
+                    len(reasons) == 2
+                    and reasons[1].get("Code") == "ConditionalCheckFailed"
+                    and not reasons[1].get("Item")
+                ):
+                    raise ConversationNotFoundError from exc
+                if any(
+                    r.get("Code") in {"ConditionalCheckFailed", "TransactionConflict"}
+                    for r in reasons
+                ):
+                    raise ConversationConflictError from exc
+            raise ChatUnavailableError from exc
+        except BotoCoreError as exc:
+            raise ChatUnavailableError from exc
+        return reply
 
     async def send_message(
         self,

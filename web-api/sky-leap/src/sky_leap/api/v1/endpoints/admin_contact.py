@@ -1,6 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import AwareDatetime
 
 from sky_leap.api.v1.endpoints.contact import ContactServiceDep, read_history
 from sky_leap.auth import require_admin
@@ -8,9 +9,11 @@ from sky_leap.domain.models.contact import (
     ContactMessage,
     InvalidConversationCursorError,
 )
-from sky_leap.schema.contact import ConversationPageResponse
+from sky_leap.schema.contact import AdminReplyRequest, ConversationPageResponse
 from sky_leap.services.contact_service import (
     ChatUnavailableError,
+    ConversationConflictError,
+    ConversationNotFoundError,
     InvalidConversationError,
 )
 
@@ -47,3 +50,22 @@ async def get_messages(
     user_id: str, service: ContactServiceDep, response: Response
 ) -> list[ContactMessage]:
     return await read_history(user_id, service, response)
+
+
+@router.post("/messages/{user_id}", status_code=201)
+async def reply_to_user(
+    user_id: str,
+    body: AdminReplyRequest,
+    service: ContactServiceDep,
+    last_seen_at: AwareDatetime | None = None,
+) -> ContactMessage:
+    try:
+        return await service.reply_to_user(user_id, body.message, last_seen_at)
+    except ConversationNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Conversation not found") from exc
+    except ConversationConflictError as exc:
+        raise HTTPException(
+            status_code=409, detail="Refresh the conversation before replying"
+        ) from exc
+    except ChatUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Chat unavailable") from exc

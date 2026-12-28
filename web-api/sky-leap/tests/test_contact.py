@@ -75,7 +75,7 @@ def test_login_required(path):
     app.dependency_overrides[get_settings] = lambda: Settings(pinecone_api_key="test")
     with TestClient(app) as client:
         assert client.get(path).status_code == 401
-        if path == PATH:
+        if path in (PATH, ADMIN_PATH):
             assert client.post(path, json={"message": "Hello"}).status_code == 401
 
 
@@ -307,6 +307,7 @@ def test_admin_reads_visitor_history(contact_api):
 def test_non_admin_denied(contact_api):
     client, _, _, _ = contact_api
     assert client.get(ADMIN_PATH).status_code == 403
+    assert client.post(ADMIN_PATH, json={"message": "Hello"}).status_code == 403
     assert client.get(INBOX).status_code == 403
 
 
@@ -340,7 +341,107 @@ def inbox_query(limit=10):
 def inbox_api(contact_api):
     client, stub, claims, _ = contact_api
     claims["cognito:groups"] = ["admins"]
+    claims["sub"] = "administrator"
     return client, stub
+
+
+@pytest.mark.parametrize(
+    "seen", [None, MESSAGE["sent_at"], "2026-12-27T10:30:00.123456Z"]
+)
+def test_admin_reply(inbox_api, transactions, seen):
+    client, stub = inbox_api
+    stub.add_response("transact_write_items", {})
+    response = client.post(
+        ADMIN_PATH,
+        params={"last_seen_at": seen} if seen else {},
+        json={"message": "  Hello visitor  "},
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["user_id"] == "visitor"
+    assert data["sender"] == "ADMIN"
+    assert data["message"] == "Hello visitor"
+    assert UUID(data["message_id"]).version == 4
+    assert datetime.fromisoformat(data["sent_at"]).tzinfo == UTC
+    (call,) = transactions
+    put, summary = call["TransactItems"]
+    item = put["Put"]["Item"]
+    assert item == {**data, "sent_at": item["sent_at"]}
+    assert call["ClientRequestToken"] == item["message_id"]
+    assert put["Put"]["ConditionExpression"] == "attribute_not_exists(user_id)"
+    update = summary["Update"]
+    assert update["Key"] == {"user_id": "visitor", "sent_at": "SUMMARY"}
+    assert update["ReturnValuesOnConditionCheckFailure"] == "ALL_OLD"
+    assert (
+        "attribute_exists(user_id) AND last_message_at < :at"
+        in update["ConditionExpression"]
+    )
+    assert update["UpdateExpression"] == (
+        "SET last_message = :text, last_message_at = :at, last_sender = :sender, unread_count = :zero"
+    )
+    values = {
+        ":at": item["sent_at"],
+        ":sender": "ADMIN",
+        ":text": "Hello visitor",
+        ":zero": 0,
+    }
+    if seen:
+        assert "last_message_at = :seen" in update["ConditionExpression"]
+        values[":seen"] = seen if "." in seen else "2026-12-27T10:30:00.000000Z"
+        if "." not in seen:
+            assert "last_message_at = :seconds" in update["ConditionExpression"]
+            values[":seconds"] = seen
+    assert update["ExpressionAttributeValues"] == values
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"message": "   "},
+        {"message": "x" * 2001},
+        {"message": "Hi", "user_name": "Other"},
+        {"message": "Hi", "sender": "USER"},
+        {"message": "Hi", "user_id": "other"},
+    ],
+)
+def test_invalid_reply(inbox_api, transactions, body):
+    client, _ = inbox_api
+    assert client.post(ADMIN_PATH, json=body).status_code == 422
+    assert not transactions
+
+
+@pytest.mark.parametrize(
+    "reason,status",
+    [
+        ({"Code": "ConditionalCheckFailed"}, 404),
+        (
+            {
+                "Code": "ConditionalCheckFailed",
+                "Item": stored({**SUMMARY, **INDEX_KEYS}),
+            },
+            409,
+        ),
+        ({"Code": "TransactionConflict"}, 409),
+        ({"Code": "ThrottlingError"}, 503),
+    ],
+)
+def test_admin_reply_cancelled(inbox_api, transactions, reason, status):
+    client, stub = inbox_api
+    stub.add_client_error(
+        "transact_write_items",
+        "TransactionCanceledException",
+        modeled_fields={"CancellationReasons": [{"Code": "None"}, reason]},
+    )
+    response = client.post(ADMIN_PATH, json={"message": "Hello"})
+    assert response.status_code == status
+    assert len(transactions) == 1
+
+
+def test_admin_reply_unavailable(inbox_api):
+    client, stub = inbox_api
+    stub.add_client_error("transact_write_items", "InternalServerError")
+    assert client.post(ADMIN_PATH, json={"message": "Hello"}).status_code == 503
 
 
 def test_inbox_pagination(inbox_api):

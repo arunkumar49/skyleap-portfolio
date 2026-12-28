@@ -2,7 +2,8 @@ import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import './ChatPanel.css'
 
 export default function ChatPanel({ name, initials, messages, onSend, disabled = false, notice,
-  loading, error, retry, nameInput, nameRetry, subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
+  loading, error, retry, refreshing, refreshError, nameInput, nameRetry,
+  subtitle = 'Private conversation', placeholder = 'Write a message…' }) {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState('')
@@ -30,6 +31,9 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
       composer.current?.focus()
     } catch (error) {
       setSendError(error.status === 401 ? 'Your session expired. Sign in again.'
+        : error.status === 409 ? 'Conversation changed. Refresh and review the latest messages before sending again.'
+        : error.status === 404 ? 'This conversation is no longer available.'
+        : error.status === 403 ? 'You do not have permission to reply.'
         : 'Could not confirm delivery. Check your history before trying again.')
     } finally {
       pending.current = false
@@ -52,13 +56,21 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
           <h2 id={titleId}>{name}</h2>
           <p>{subtitle}</p>
         </div>
+        {retry && <button type="button" className="chat-panel__refresh" aria-label="Refresh messages"
+          title="Refresh messages" disabled={refreshing || loading} aria-busy={refreshing}
+          onClick={() => { setSendError(''); retry() }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M20 11a8 8 0 1 0-1.4 5.5M20 5v6h-6" />
+          </svg>
+        </button>}
       </header>
 
       <div className="chat-panel__history" ref={history} role="log" aria-label="Conversation history" tabIndex={0}>
         {loading && <p className="chat-panel__empty">Loading messages…</p>}
         {error && <div className="chat-panel__empty" role="alert">
           <p>{error}</p>
-          <button type="button" className="btn btn--outline" onClick={retry}>Retry</button>
+          <button type="button" className="btn btn--outline" disabled={refreshing} onClick={retry}>Retry</button>
         </div>}
         {!loading && !error && messages.length === 0 && <p className="chat-panel__empty">No messages yet.</p>}
         {messages.map((message, index) => {
@@ -104,6 +116,7 @@ export default function ChatPanel({ name, initials, messages, onSend, disabled =
           </span>
         </label>}
         {notice && <p className="chat-panel__notice">{notice}</p>}
+        {refreshError && <p className="chat-panel__notice" role="status">{refreshError}</p>}
         {sendError && <p className="chat-panel__notice" role="alert">{sendError}</p>}
         {sending && <p className="chat-panel__notice" role="status">Sending…</p>}
         {onSend && <div className="chat-panel__input-row">

@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 
 from sky_leap.domain.models.contact import ContactMessage, ConversationPage
 
@@ -13,7 +14,13 @@ class ContactRepositoryInterface(ABC):
         """Return the visitor's saved conversation name, if present."""
 
     @abstractmethod
-    async def send_message(self, message: ContactMessage, user_name: str) -> None:
+    async def send_message(
+        self,
+        message: ContactMessage,
+        user_name: str | None = None,
+        *,
+        last_seen_at: datetime | None = None,
+    ) -> None:
         """Save the message and update its conversation summary atomically."""
 
     @abstractmethod

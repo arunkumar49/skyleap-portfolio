@@ -2,7 +2,7 @@ import asyncio
 import base64
 import json
 from dataclasses import asdict, fields
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from boto3.dynamodb.conditions import Attr, Key
@@ -399,10 +399,21 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
         )
         return response.get("Item", {}).get("user_name")
 
-    async def send_message(self, message: ContactMessage, user_name: str) -> None:
-        await asyncio.to_thread(self._write_message, message, user_name)
+    async def send_message(
+        self,
+        message: ContactMessage,
+        user_name: str | None = None,
+        *,
+        last_seen_at: datetime | None = None,
+    ) -> None:
+        await asyncio.to_thread(self._write_message, message, user_name, last_seen_at)
 
-    def _write_message(self, message: ContactMessage, user_name: str) -> None:
+    def _write_message(
+        self,
+        message: ContactMessage,
+        user_name: str | None,
+        last_seen_at: datetime | None,
+    ) -> None:
         timestamp = message.sent_at.isoformat(timespec="microseconds").replace(
             "+00:00", "Z"
         )
@@ -417,31 +428,54 @@ class DynamoDb(OwnerRepositoryInterface, AdminRepositoryInterface, ContactReposi
             },
             "ConditionExpression": "attribute_not_exists(user_id)",
         }
+        values: dict[str, str | int] = {
+            ":text": message.message,
+            ":at": timestamp,
+            ":sender": message.sender.value,
+        }
+        preview = "last_message = :text, last_message_at = :at, last_sender = :sender"
+        if message.sender is SenderRole.ADMIN:
+            condition = "attribute_exists(user_id) AND last_message_at < :at"
+            if last_seen_at is not None:
+                seen = last_seen_at.astimezone(UTC)
+                values[":seen"] = seen.isoformat(timespec="microseconds").replace(
+                    "+00:00", "Z"
+                )
+                if seen.microsecond:
+                    condition += " AND last_message_at = :seen"
+                else:
+                    condition += (
+                        " AND (last_message_at = :seen OR last_message_at = :seconds)"
+                    )
+                    values[":seconds"] = seen.isoformat().replace("+00:00", "Z")
+            expression = f"SET {preview}, unread_count = :zero"
+            values[":zero"] = 0
+        else:
+            if not user_name:
+                raise ValueError("Visitor name required")
+            condition = "attribute_not_exists(last_message_at) OR last_message_at < :at"
+            expression = f"SET inbox_pk = :inbox, user_name = :name, {preview} ADD unread_count :one"
+            values.update(
+                {":inbox": ConversationSummary.inbox_pk, ":name": user_name, ":one": 1}
+            )
         update = {
             "TableName": self.table_name,
             "Key": {"user_id": message.user_id, "sent_at": ConversationSummary.sent_at},
-            "ConditionExpression": "attribute_not_exists(last_message_at) OR last_message_at < :at",
-            "UpdateExpression": (
-                "SET inbox_pk = :inbox, user_name = :name, "
-                "last_message = :text, last_message_at = :at, last_sender = :sender "
-                "ADD unread_count :one"
-            ),
-            "ExpressionAttributeValues": {
-                ":inbox": ConversationSummary.inbox_pk,
-                ":name": user_name,
-                ":text": message.message,
-                ":at": timestamp,
-                ":sender": message.sender.value,
-                ":one": 1,
-            },
+            "ConditionExpression": condition,
+            "UpdateExpression": expression,
+            "ExpressionAttributeValues": values,
         }
-        client = self.db.meta.client # type: ignore
+        if message.sender is SenderRole.ADMIN:
+            update["ReturnValuesOnConditionCheckFailure"] = "ALL_OLD"
+        client = self.db.meta.client  # type: ignore
         try:
             client.transact_write_items(
                 TransactItems=[{"Put": put}, {"Update": update}],
                 ClientRequestToken=str(message.message_id),
             )
         except client.exceptions.TransactionCanceledException as exc:
+            if message.sender is SenderRole.ADMIN:
+                raise
             reasons = exc.response.get("CancellationReasons", [])
             if [reason.get("Code") for reason in reasons] != [
                 "None",
